@@ -47,6 +47,7 @@ public sealed class StubDirectory : IAuthenticationDirectory
 
 public sealed class MeetingsApiFactory : WebApplicationFactory<Program>
 {
+    public IReadOnlyList<Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor> Interceptors { get; init; } = [];
     public Action<IServiceCollection>? Customize { get; set; }
     public string EnvironmentName { get; init; } = "Testing";
     public IReadOnlyDictionary<string, string?> ConfigurationOverrides { get; init; } = new Dictionary<string, string?>();
@@ -75,7 +76,7 @@ public sealed class MeetingsApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<DbContextOptions<MeetingsDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<MeetingsDbContext>>();
             services.AddScoped<MeetingsDbContext>(_ => new TestMeetingsContext(
-                new DbContextOptionsBuilder<MeetingsDbContext>().UseSqlite(connection).AddInterceptors(Commands).Options));
+                new DbContextOptionsBuilder<MeetingsDbContext>().UseSqlite(connection).AddInterceptors([Commands, .. Interceptors]).Options));
             services.RemoveAll<IAuthenticationDirectory>();
             services.AddScoped<IAuthenticationDirectory, StubDirectory>();
             Customize?.Invoke(services);

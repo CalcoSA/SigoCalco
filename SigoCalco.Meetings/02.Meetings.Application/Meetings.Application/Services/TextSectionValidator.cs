@@ -64,7 +64,10 @@ public sealed class SubtitleSectionValidator : ISectionContentValidator
     public void ValidateContent(JsonElement? configuration, JsonElement? content, bool required)
     {
         ValidateConfiguration(configuration);
-        if (required || SectionJsonValidator.HasValue(content))
-            throw MeetingsRequestException.Invalid("SUBTITULO es de presentación: no admite contenido ni isRequired=true.");
+        if (required)
+            throw MeetingsRequestException.Invalid("SUBTITULO no admite isRequired=true.");
+        if (SectionJsonValidator.HasValue(content) &&
+            (content!.Value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(content.Value.GetString())))
+            throw MeetingsRequestException.Invalid("contentJson de SUBTITULO debe ser un string JSON no vacío.");
     }
 }

@@ -151,7 +151,8 @@ Content-Type: application/json
 
 ### TEXTO FIXED/EDITABLE y SUBTITULO: 201. Requiere migración 08 aprobada/aplicada previamente.
 # Copiar IDs de result a textTemplateId, textTemplateVersionId y los tres IDs de sección al inicio del archivo.
-# SUBTITULO usa title, no admite contenido y debe tener isRequired=false/configurationJson=null.
+# SUBTITULO usa title como valor predeterminado; mantiene isRequired=false/configurationJson=null.
+# Su texto particular se edita en contentJson del acta. Este ajuste no necesita otra migración.
 # Repetir el nombre (también con distinto tipo, ámbito o centro autorizado) devuelve 409.
 POST {{baseUrl}}/api/v1/templates/with-version
 Authorization: Bearer {{token}}
@@ -200,11 +201,11 @@ Content-Type: application/json
 GET {{baseUrl}}/api/v1/template-versions/{{textTemplateVersionId}}
 Authorization: Bearer {{token}}
 
-### Crear acta con TEXTO: 201; usar un UUID nuevo para cada nueva operación
+### Crear acta con TEXTO y SUBTITULO personalizado: 201; usar un UUID nuevo para cada nueva operación
 # Requiere ACTAS_GESTION y centro asignado. No cambia permisos automáticamente.
-# FIXED se incorpora en el servidor aunque se omita; SUBTITULO no crea contenido.
+# FIXED se incorpora en el servidor aunque se omita; SUBTITULO omitido/null guarda title de su versión.
 # contentJson es un string JSON. participants=[] no genera destinatarios de notificaciones.
-# Para comprobar ambos valores iniciales, enviar sections: [].
+# Para comprobar todos los valores predeterminados, enviar sections: [] con un Idempotency-Key nuevo.
 POST {{baseUrl}}/api/v1/actas
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -215,13 +216,18 @@ Idempotency-Key: 55555555-5555-4555-8555-555555555555
   "title": "Seguimiento con textos",
   "documentDate": "2026-11-25",
   "solutionCenterCode": "{{solutionCenterCode}}",
-  "sections": [{"templateSectionId":{{editableTextSectionId}},"contentJson":"Acuerdos registrados durante la reunión."}],
+  "sections": [
+    {"templateSectionId":{{subtitleSectionId}},"contentJson":"Seguimiento del equipo de Tecnología"},
+    {"templateSectionId":{{editableTextSectionId}},"contentJson":"Acuerdos registrados durante la reunión."}
+  ],
   "participants": [],
   "meeting": null
 }
 
-### Editar TEXTO EDITABLE: 200. Solo borrador propio; preservar las demás secciones editables en el body
+### Editar TEXTO EDITABLE y SUBTITULO: 200. Solo borrador propio; incluir todo contenido editable a conservar
 # FIXED omitido/null mantiene el texto original; EDITABLE null usa defaultText y "" vacía una sección opcional.
+# SUBTITULO omitido/null usa title original. "", espacios, objetos, arreglos, números o booleanos devuelven 400.
+# Sin ACTAS_GESTION: 403; usuario ajeno con gestión: 404; PUBLICADA/ANULADA: 409; sin JWT: 401.
 PUT {{baseUrl}}/api/v1/actas/{{textActaId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -229,7 +235,10 @@ Content-Type: application/json
 {
   "title": "Seguimiento con textos actualizado",
   "documentDate": "2026-11-25",
-  "sections": [{"templateSectionId":{{editableTextSectionId}},"contentJson":"Observaciones actualizadas."}]
+  "sections": [
+    {"templateSectionId":{{subtitleSectionId}},"contentJson":"Seguimiento actualizado del equipo de Tecnología"},
+    {"templateSectionId":{{editableTextSectionId}},"contentJson":"Observaciones actualizadas."}
+  ]
 }
 
 ### Manipular FIXED: 400, sin guardar cambios. El mismo contenido también se rechaza en POST /actas.
@@ -243,7 +252,7 @@ Content-Type: application/json
   "sections": [{"templateSectionId":{{fixedTextSectionId}},"contentJson":"Texto fijo manipulado"}]
 }
 
-### Intentar diligenciar SUBTITULO: 400, sin guardar cambios
+### SUBTITULO inválido: 400, sin guardar cambios. También se rechaza en POST /actas.
 PUT {{baseUrl}}/api/v1/actas/{{textActaId}}
 Authorization: Bearer {{token}}
 Content-Type: application/json
@@ -251,7 +260,7 @@ Content-Type: application/json
 {
   "title": "Seguimiento con textos",
   "documentDate": "2026-11-25",
-  "sections": [{"templateSectionId":{{subtitleSectionId}},"contentJson":"No es un campo editable"}]
+  "sections": [{"templateSectionId":{{subtitleSectionId}},"contentJson":{"text":"No se admite un objeto"}}]
 }
 
 ### Nueva versión con TEXTO/SUBTITULO: 201; no cambia la versión ni el acta anteriores
@@ -273,7 +282,8 @@ Content-Type: application/json
 GET {{baseUrl}}/api/v1/templates/{{textTemplateId}}/versions
 Authorization: Bearer {{token}}
 
-### Consultar el acta: 200, conserva FIXED de su versión; SUBTITULO devuelve contenido null
+### Consultar el acta: 200; SUBTITULO devuelve title original y contentJson particular del acta
+# Si un registro histórico no tiene contenido, contentJson devuelve title sin actualizar la base.
 GET {{baseUrl}}/api/v1/actas/{{textActaId}}
 Authorization: Bearer {{token}}
 
