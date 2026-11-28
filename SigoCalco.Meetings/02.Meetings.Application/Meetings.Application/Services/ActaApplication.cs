@@ -61,11 +61,21 @@ public sealed partial class ActaApplication(IActaStore store, ITemplateStore tem
         var drafts = composer.Compose(acta, meeting, participants, actor);
         var result = await store.CreateAsync(new NewActa(acta, sections, participants, meeting, room, drafts), ct);
         // Local commit precedes external work. A cancelled request leaves durable pending work for operator recovery.
-        if (result.MeetingId is { } meetingId)
+        var phase = ActaCreationPhase.Reservations;
+        try
         {
-            if (room is not null) result = result with { Integration = await integrations.SynchronizeAsync(meetingId, ct) };
+            if (result.MeetingId is { } meetingId)
+            {
+                if (room is not null) result = result with { Integration = await integrations.SynchronizeAsync(meetingId, ct) };
+            }
+            phase = ActaCreationPhase.Notifications;
+            return result with { Notifications = await notifications.SendForActaAsync(result.ActaId, ct) };
         }
-        return result with { Notifications = await notifications.SendForActaAsync(result.ActaId, ct) };
+        catch (Exception ex)
+        {
+            new CommittedActaFailure(result.ActaId, phase).AttachTo(ex);
+            throw;
+        }
     }
     private IReadOnlyList<ActaSection> ValidateSections(ActaTemplate source, IReadOnlyList<ActaSectionInput>? inputs)
     {
@@ -81,8 +91,11 @@ public sealed partial class ActaApplication(IActaStore store, ITemplateStore tem
         {
             supplied.TryGetValue(definition.TemplateSectionId, out var section);
             var configuration = definition.ConfigurationJson is null ? (JsonElement?)null : JsonSerializer.Deserialize<JsonElement>(definition.ConfigurationJson);
-            var content = json.ResolveContent(definition.ContentType, configuration, section?.ContentJson, definition.IsRequired);
-            if (definition.ContentType != "SUBTITULO" && (section is not null || SectionJsonValidator.HasValue(content))) sections.Add(new ActaSection
+            var suppliedContent = section?.ContentJson;
+            if (definition.ContentType == "SUBTITULO" && !SectionJsonValidator.HasValue(suppliedContent))
+                suppliedContent = JsonSerializer.SerializeToElement(definition.Title);
+            var content = json.ResolveContent(definition.ContentType, configuration, suppliedContent, definition.IsRequired);
+            if (section is not null || SectionJsonValidator.HasValue(content)) sections.Add(new ActaSection
             {
                 TemplateVersionId = source.Version.TemplateVersionId, TemplateSectionId = definition.TemplateSectionId,
                 ContentJson = SectionJsonValidator.HasValue(content) ? content!.Value.GetRawText() : null

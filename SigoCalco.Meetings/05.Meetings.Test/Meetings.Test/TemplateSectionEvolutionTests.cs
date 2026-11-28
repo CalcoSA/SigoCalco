@@ -51,7 +51,8 @@ public sealed class TemplateSectionEvolutionTests
         var acta = await MyActasTests.Create(client, input);
         var detail = (await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;
         Assert.Equal(FixedText, detail.Sections[0].ContentJson!.Value.GetString());
-        Assert.Null(detail.Sections[1].ContentJson); Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].Title);
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].ContentJson!.Value.GetString());
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].Title);
         Assert.Equal("Borrador inicial", detail.Sections[2].ContentJson!.Value.GetString());
         // An API client cannot override FIXED on either create or update, including non-string payloads.
         foreach (var forged in new[] { Json("\"Texto alterado\""), Json("{\"mode\":\"EDITABLE\",\"text\":\"Alterado\"}") })
@@ -61,9 +62,11 @@ public sealed class TemplateSectionEvolutionTests
             await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", input.DocumentDate, sections)), HttpStatusCode.BadRequest);
         }
         using var updated = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", input.DocumentDate,
-            [new(fixedId, JsonSerializer.SerializeToElement(FixedText)), new(subtitleId, null), new(editableId, Json("\"Escrito por el usuario\""))]));
+            [new(fixedId, JsonSerializer.SerializeToElement(FixedText)), new(subtitleId, Json("\"Subtítulo del acta\"")), new(editableId, Json("\"Escrito por el usuario\""))]));
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Equal("Escrito por el usuario", (await updated.Content.ReadResultAsync<ActaDetailDto>())!.Sections[2].ContentJson!.Value.GetString());
+        var updatedDetail = (await updated.Content.ReadResultAsync<ActaDetailDto>())!;
+        Assert.Equal("Escrito por el usuario", updatedDetail.Sections[2].ContentJson!.Value.GetString());
+        Assert.Equal("Subtítulo del acta", updatedDetail.Sections[1].ContentJson!.Value.GetString());
         // Null cannot erase FIXED; it can be omitted by the frontend entirely.
         using var nullFixed = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", input.DocumentDate,
             [new(fixedId, null), new(editableId, Json("\"\""))]));
@@ -71,8 +74,8 @@ public sealed class TemplateSectionEvolutionTests
         var cleared = (await nullFixed.Content.ReadResultAsync<ActaDetailDto>())!;
         Assert.Equal(FixedText, cleared.Sections[0].ContentJson!.Value.GetString()); Assert.Equal("", cleared.Sections[2].ContentJson!.Value.GetString());
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", input.DocumentDate,
-            [new(subtitleId, Json("\"Captura no permitida\""))])), HttpStatusCode.BadRequest);
-        await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = [new(subtitleId, Json("\"No\""))] }), HttpStatusCode.BadRequest);
+            [new(subtitleId, Json("{}"))])), HttpStatusCode.BadRequest);
+        await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = [new(subtitleId, Json("\" \""))] }), HttpStatusCode.BadRequest);
 
         var nextSections = Request().Sections!.Select(s => s.SortOrder == 1
             ? s with { ConfigurationJson = Json("""{"mode":"FIXED","defaultText":"Texto de la versión nueva"}""") } : s).ToArray();
@@ -85,8 +88,9 @@ public sealed class TemplateSectionEvolutionTests
         var original = (await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;
         Assert.Equal(template.TemplateVersionId, original.TemplateVersionId); Assert.Equal(FixedText, original.Sections[0].ContentJson!.Value.GetString());
         using var check = services.CreateScope(); var persisted = check.ServiceProvider.GetRequiredService<MeetingsDbContext>();
-        Assert.Equal(2, await persisted.Set<ActaSection>().CountAsync(s => s.ActaId == acta.ActaId));
-        Assert.False(await persisted.Set<ActaSection>().AnyAsync(s => s.ActaId == acta.ActaId && s.TemplateSectionId == subtitleId));
+        Assert.Equal(3, await persisted.Set<ActaSection>().CountAsync(s => s.ActaId == acta.ActaId));
+        var subtitle = await persisted.Set<ActaSection>().SingleAsync(s => s.ActaId == acta.ActaId && s.TemplateSectionId == subtitleId);
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", Json(subtitle.ContentJson!).GetString());
         Assert.Equal(1, await persisted.Set<Acta>().CountAsync(a => a.TemplateVersionId == template.TemplateVersionId));
     }
 

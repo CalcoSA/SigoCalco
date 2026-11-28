@@ -55,22 +55,32 @@ public sealed class SectionJsonValidator(IEnumerable<ISectionContentValidator> v
     {
         if (!HasValue(value)) return;
         if (value!.Value.GetRawText().Length > 65536) throw MeetingsRequestException.Invalid("JSON demasiado grande.");
-        CheckDuplicates(value.Value);
+        CheckStringsAndDuplicates(value.Value);
     }
 
-    private static void CheckDuplicates(JsonElement value)
+    private static void CheckStringsAndDuplicates(JsonElement value)
     {
         if (value.ValueKind == JsonValueKind.Object)
         {
             var keys = new HashSet<string>(StringComparer.Ordinal);
             foreach (var property in value.EnumerateObject())
             {
-                if (!keys.Add(property.Name)) throw MeetingsRequestException.Invalid("El JSON contiene claves duplicadas.");
-                CheckDuplicates(property.Value);
+                if (!keys.Add(DecodeString(() => property.Name)!)) throw MeetingsRequestException.Invalid("El JSON contiene claves duplicadas.");
+                CheckStringsAndDuplicates(property.Value);
             }
         }
         else if (value.ValueKind == JsonValueKind.Array)
-            foreach (var item in value.EnumerateArray()) CheckDuplicates(item);
+            foreach (var item in value.EnumerateArray()) CheckStringsAndDuplicates(item);
+        else if (value.ValueKind == JsonValueKind.String)
+            _ = DecodeString(value.GetString);
+    }
+
+    private static string? DecodeString(Func<string?> decode)
+    {
+        // JsonElement decodes escaped strings lazily. Only failures at this decoding boundary are input errors.
+        try { return decode(); }
+        catch (InvalidOperationException ex) when (ex is not ObjectDisposedException)
+        { throw MeetingsRequestException.Invalid("El JSON contiene una cadena Unicode inválida."); }
     }
 }
 

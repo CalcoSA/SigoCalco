@@ -1,5 +1,7 @@
 # Mis actas: entrega del 20/11/2026
 
+Actualización del 27/11/2026: [PLANTILLAS_TEXTO_SUBTITULO.md](PLANTILLAS_TEXTO_SUBTITULO.md) documenta SUBTITULO editable por acta mediante `contentJson`, con el título de la versión como valor predeterminado. POST/PUT conservan sus restricciones; el GET devuelve el valor efectivo histórico sin actualizar registros. No requiere una migración adicional.
+
 Actualización del 23/11/2026: el GET por ID también admite participantes internos de otros creadores en modo lectura. Véase [MIS_COMPARTIDAS.md](MIS_COMPARTIDAS.md) para la autorización y el procedimiento vigente. Los valores de permisos y conteos descritos abajo corresponden a la entrega del 20/11, no sustituyen la configuración dinámica actual.
 
 Se reutilizan JWT e identidad validada, las seis claves y su administración, las plantillas/versiones inmutables, validación JSON, creación transaccional, participantes reutilizables, Idempotency-Key, MailKit y los proveedores simulados. No se modificaron Authentication, Reservations, React ni las configuraciones privadas. No se enviaron correos reales.

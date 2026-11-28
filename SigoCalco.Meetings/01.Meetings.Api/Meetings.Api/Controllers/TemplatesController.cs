@@ -8,6 +8,10 @@ namespace Meetings.Api.Controllers;
 
 [ApiController]
 [Authorize]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status500InternalServerError)]
 [Route("api/v1/templates")]
 public sealed class TemplatesController(ITemplateApplication application) : ControllerBase
 {
@@ -19,7 +23,9 @@ public sealed class TemplatesController(ITemplateApplication application) : Cont
         StatusCode(StatusCodes.Status201Created, ApiResponse.Success(await application.CreateAsync(request, ct), "Plantilla creada correctamente."));
 
     [HttpPost("{templateId:int}/versions")]
-    [EndpointDescription("Crea una versión inmutable. TEXTO admite FIXED/EDITABLE; SUBTITULO usa title, configurationJson:null e isRequired:false.")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
+    [EndpointDescription("Crea una versión inmutable. TEXTO admite FIXED/EDITABLE; SUBTITULO usa title como valor predeterminado del acta, configurationJson:null e isRequired:false. El subtítulo particular se edita en contentJson del acta, sin modificar esta versión.")]
     [ProducesResponseType(typeof(ApiResponse<TemplateVersionDto>), StatusCodes.Status201Created)]
     public async Task<IActionResult> CreateVersion(int templateId, [FromBody] CreateTemplateVersionDto request, CancellationToken ct) =>
         StatusCode(StatusCodes.Status201Created, ApiResponse.Success(await application.CreateVersionAsync(templateId, request, ct), "Versión creada correctamente."));
@@ -37,11 +43,13 @@ public sealed class TemplatesController(ITemplateApplication application) : Cont
         StatusCode(StatusCodes.Status201Created, ApiResponse.Success(await application.CreateWithVersionAsync(request, ct), "Plantilla y primera versión creadas correctamente."));
 
     [HttpGet("{templateId:int}/versions")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<IReadOnlyList<TemplateVersionDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Versions(int templateId, CancellationToken ct) =>
         Ok(ApiResponse.Success(await application.GetVersionsAsync(templateId, ct), "Versiones consultadas correctamente."));
 
     [HttpPut("{templateId:int}")]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ApiResponse<TemplateDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(int templateId, [FromBody] UpdateTemplateDto request, CancellationToken ct) =>

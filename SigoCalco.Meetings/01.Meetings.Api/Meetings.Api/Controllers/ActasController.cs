@@ -42,7 +42,7 @@ public sealed class ActasController(IActaApplication application) : ControllerBa
 
     [HttpGet("{actaId:int}")]
     [EndpointSummary("Detalle original: creador con ACTAS_GESTION o participante interno en modo lectura")]
-    [EndpointDescription("Un usuario ajeno recibe 404. La participación no habilita edición, asistencia ni cambios de estado.")]
+    [EndpointDescription("Un usuario ajeno recibe 404. La participación no habilita edición, asistencia ni cambios de estado. SUBTITULO conserva el título original en title y devuelve el texto particular del acta en contentJson; si el contenido histórico es nulo o no existe, devuelve el título original sin modificar registros.")]
     [ProducesResponseType(typeof(ApiResponse<ActaDetailDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Detail(int actaId, CancellationToken ct)
     {
@@ -58,6 +58,7 @@ public sealed class ActasController(IActaApplication application) : ControllerBa
     }
 
     [HttpPut("{actaId:int}")]
+    [EndpointDescription("Solo el propietario con ACTAS_GESTION puede editar un BORRADOR. sections sustituye el contenido: SUBTITULO admite contentJson como string no vacío; omitirlo o enviar null usa el título de la versión original. No modifica la plantilla. TEXTO FIXED permanece protegido.")]
     [EndpointSummary("Editar título, fecha y contenido de un acta propia en BORRADOR")]
     [ProducesResponseType(typeof(ApiResponse<ActaDetailDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(int actaId, [FromBody] UpdateActaDto request, CancellationToken ct) =>
@@ -80,6 +81,7 @@ public sealed class ActasController(IActaApplication application) : ControllerBa
         Ok(ApiResponse.Success(await application.ChangeStatusAsync(actaId, request, ct), "Estado actualizado correctamente."));
 
     [HttpPost]
+    [EndpointDescription("SUBTITULO admite contentJson como string JSON no vacío. Si se omite su contenido o se envía null, se guarda title de la sección de la versión elegida. Objetos, arreglos, números y texto en blanco devuelven 400. TEXTO FIXED y EDITABLE mantienen sus reglas.")]
     [ProducesResponseType(typeof(ApiResponse<CreatedActaDto>), StatusCodes.Status201Created)]
     public async Task<IActionResult> Create([FromBody] CreateActaDto request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken ct) =>
