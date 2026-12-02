@@ -55,7 +55,7 @@ public sealed class UnicodeExceptionTests
                 [new("Original", type, 1, false, JsonSerializer.Deserialize<JsonElement>(configuration))]));
         Assert.Equal(HttpStatusCode.Created, templateResponse.StatusCode);
         var template = (await templateResponse.Content.ReadResultAsync<CreatedTemplateWithVersionDto>())!;
-        var input = new CreateActaDto(template.TemplateVersionId, "Original", new(2026, 11, 28), "R01", [], [], null);
+        var input = new CreateActaDto(template.TemplateVersionId, "Original", [], [], null);
         var acta = await MyActasTests.Create(client, input);
         var url = $"/api/v1/actas/{acta.ActaId}";
         var before = await client.GetStringAsync(url);
@@ -68,7 +68,7 @@ public sealed class UnicodeExceptionTests
         request.Headers.Add("Idempotency-Key", Guid.NewGuid().ToString());
         await ActaApiTests.AssertFailure(await client.SendAsync(request), HttpStatusCode.BadRequest);
         await ActaApiTests.AssertFailure(await client.PutAsync(url, Body(JsonSerializer.Serialize(
-            new UpdateActaDto("No guardar", input.DocumentDate, sections), WebJson).Replace("INVALID_UNICODE", "\\uD800"))), HttpStatusCode.BadRequest);
+            new UpdateActaDto("No guardar", ActaApiTests.EditDate, sections), WebJson).Replace("INVALID_UNICODE", "\\uD800"))), HttpStatusCode.BadRequest);
         Assert.Equal(before, await client.GetStringAsync(url));
         using var check = factory.Services.CreateScope(); var db = check.ServiceProvider.GetRequiredService<MeetingsDbContext>();
         Assert.Single(await db.Set<Acta>().ToListAsync());

@@ -72,8 +72,6 @@ Para `POST /api/v1/templates/{templateId}/versions`, enviar únicamente `{"secti
 {
   "templateVersionId": 30,
   "title": "Seguimiento",
-  "documentDate": "2026-11-25",
-  "solutionCenterCode": "CENTRO_ASIGNADO",
   "sections": [
     {"templateSectionId":102,"contentJson":"Seguimiento del equipo de Tecnología"},
     {"templateSectionId":103,"contentJson":"Acuerdos registrados durante la reunión."}

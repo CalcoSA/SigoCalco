@@ -9,7 +9,7 @@ namespace Meetings.Application.Services;
 
 public sealed partial class ActaApplication(IActaStore store, ITemplateStore templates, IMeetingsIdentity identity,
     SectionJsonValidator json, IMeetingIntegrationService integrations, MeetingNotificationComposer composer,
-    IMeetingNotificationService notifications, ITemplateApplication templateApplication) : IActaApplication
+    IMeetingNotificationService notifications, ITemplateApplication templateApplication, TimeProvider clock) : IActaApplication
 {
     public async Task<CreatedActaDto> CreateAsync(CreateActaDto input, string? idempotencyKey, CancellationToken ct)
     {
@@ -23,15 +23,22 @@ public sealed partial class ActaApplication(IActaStore store, ITemplateStore tem
             throw MeetingsRequestException.Invalid("El tipo de acta ya no está vigente.");
         // The selected version must belong to a visible template, even if its ID was supplied directly.
         MeetingsPermissions.RequireRead(template, await templates.GetPermissionsAsync(ct), actor);
-        var center = Text(input.SolutionCenterCode, 64, "solutionCenterCode").ToUpperInvariant();
-        if (!actor.CenterCodes.Contains(center, StringComparer.OrdinalIgnoreCase) ||
-            (template.Scope == "CENTRO" && !string.Equals(template.SolutionCenterCode, center, StringComparison.OrdinalIgnoreCase)))
+        // The directory resolves the canonical code from the current user/role assignment.
+        // Do not choose an arbitrary center or normalize a malformed directory value.
+        if (actor.CenterCodes.Count != 1)
+            throw new MeetingsRequestException(403, "La identidad autenticada debe tener exactamente un centro de soluciones válido.");
+        var center = actor.CenterCodes.Single();
+        if (string.IsNullOrWhiteSpace(center) || center.Length > 64 || center != center.Trim())
+            throw new MeetingsRequestException(403, "La identidad autenticada debe tener exactamente un centro de soluciones válido.");
+        if (template.Scope == "CENTRO" && !string.Equals(template.SolutionCenterCode, center, StringComparison.OrdinalIgnoreCase))
             throw MeetingsRequestException.Forbidden();
-        if (input.DocumentDate == default) throw MeetingsRequestException.Invalid("documentDate es obligatorio.");
         var title = Text(input.Title, 250, "title");
         var sections = ValidateSections(source, input.Sections);
         var participants = ValidateParticipants(input.Participants);
-        var now = DateTime.UtcNow;
+        var instant = clock.GetUtcNow();
+        var now = instant.UtcDateTime;
+        var documentDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant,
+            TimeZoneInfo.FindSystemTimeZoneById("America/Bogota")).DateTime);
         ScheduledMeeting? meeting = null;
         string? room = null;
         if (input.Meeting is { } m)
@@ -56,7 +63,7 @@ public sealed partial class ActaApplication(IActaStore store, ITemplateStore tem
                 TimeZone = zone, LocationDescription = location, OrganizerUserId = actor.UserId, CreatedAt = now, UpdatedAt = now };
         }
         var acta = new Acta { ActaCode = $"ACT-{key:N}", ActaTypeId = template.ActaTypeId,
-            TemplateVersionId = source.Version.TemplateVersionId, Title = title, DocumentDate = input.DocumentDate,
+            TemplateVersionId = source.Version.TemplateVersionId, Title = title, DocumentDate = documentDate,
             SolutionCenterCode = center, CreatedByUser = actor.UserId, CreatedAt = now, UpdatedAt = now };
         var drafts = composer.Compose(acta, meeting, participants, actor);
         var result = await store.CreateAsync(new NewActa(acta, sections, participants, meeting, room, drafts), ct);

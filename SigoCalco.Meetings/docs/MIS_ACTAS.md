@@ -89,7 +89,7 @@ Cambiar estado no modifica secciones, participantes, versiones ni reserva. Anula
 
 ## Cuatro modalidades de creación
 
-El body base de POST conserva `templateVersionId`, `title`, `documentDate`, `solutionCenterCode`, `sections`, `participants`, `meeting` y el encabezado UUID `Idempotency-Key`. Añade `status:"BORRADOR"` en la respuesta. Se rechazan campos ajenos al contrato, incluidos estado/creador enviados por el cliente.
+El body de POST contiene `templateVersionId`, `title`, `sections`, `participants`, `meeting` y conserva el encabezado UUID `Idempotency-Key`. `documentDate` se calcula en America/Bogota con reloj inyectable y `solutionCenterCode` procede del centro canónico validado en Authentication. Enviar cualquiera de esos dos campos en el body produce 400. PUT conserva su fecha editable en BORRADOR. Véanse los contratos y ejemplos completos en [CENTROS_TABLA_LISTA.md](CENTROS_TABLA_LISTA.md). Añade `status:"BORRADOR"` en la respuesta. Se rechazan campos ajenos al contrato, incluidos estado/creador enviados por el cliente.
 
 | Caso | meeting/reserva | Resultado |
 |---|---|---|

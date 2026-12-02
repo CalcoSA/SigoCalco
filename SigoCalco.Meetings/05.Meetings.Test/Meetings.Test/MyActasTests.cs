@@ -20,6 +20,10 @@ public sealed class MyActasTests
         using var factory=new MeetingsApiFactory();using var client=factory.Client();
         var doc=factory.Services.GetRequiredService<Swashbuckle.AspNetCore.Swagger.ISwaggerProvider>().GetSwagger("v1");
         Assert.Equal(20,doc.Paths.Values.Sum(p=>p.Operations!.Count));
+        var createProperties = doc.Components!.Schemas![nameof(CreateActaDto)].Properties!;
+        Assert.DoesNotContain("documentDate", createProperties.Keys);
+        Assert.DoesNotContain("solutionCenterCode", createProperties.Keys);
+        Assert.Contains("documentDate", doc.Components.Schemas[nameof(UpdateActaDto)].Properties!.Keys);
         foreach(var suffix in new[]{"","/{actaId}","/{actaId}/participants","/{actaId}/participants/{participantId}/attendance","/{actaId}/status","/available-templates"})
             foreach(var operation in doc.Paths["/api/v1/actas"+suffix].Operations!.Values)
             {
@@ -98,16 +102,16 @@ public sealed class MyActasTests
     {
         using var factory = new MeetingsApiFactory(); using var client = factory.Client(); var input = await Prepare(factory, client);
         var created = await Create(client, input);
-        using var updated = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("Título editado", input.DocumentDate.AddDays(1), input.Sections));
+        using var updated = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("Título editado", ActaApiTests.EditDate.AddDays(1), input.Sections));
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         var detail = (await updated.Content.ReadResultAsync<ActaDetailDto>())!;
         Assert.Equal("Título editado", detail.Acta.Title); Assert.Equal(created.ActaCode, detail.Acta.ActaCode);
         Assert.Equal("BORRADOR", detail.Acta.Status); Assert.Equal(1, detail.Acta.CreatedByUser);
-        using var invalid = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("No guardar", input.DocumentDate, []));
+        using var invalid = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("No guardar", ActaApiTests.EditDate, []));
         await ActaApiTests.AssertFailure(invalid, HttpStatusCode.BadRequest);
-        using var forbiddenField = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new { title="No guardar", documentDate=input.DocumentDate, sections=input.Sections, status="PUBLICADA", templateVersionId=999 });
+        using var forbiddenField = await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new { title="No guardar", documentDate=ActaApiTests.EditDate, sections=input.Sections, status="PUBLICADA", templateVersionId=999 });
         await ActaApiTests.AssertFailure(forbiddenField, HttpStatusCode.BadRequest);
-        using var createState = await client.PostAsJsonAsync("/api/v1/actas", new { input.TemplateVersionId, input.Title, input.DocumentDate, input.SolutionCenterCode, input.Sections, input.Participants, status="PUBLICADA" });
+        using var createState = await client.PostAsJsonAsync("/api/v1/actas", new { input.TemplateVersionId, input.Title, input.Sections, input.Participants, status="PUBLICADA" });
         await ActaApiTests.AssertFailure(createState, HttpStatusCode.BadRequest);
         Assert.Equal("Título editado", (await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{created.ActaId}"))!.Acta.Title);
     }
@@ -149,7 +153,7 @@ public sealed class MyActasTests
     {
         using var factory = new MeetingsApiFactory(); using var client = factory.Client(); var input = await Prepare(factory, client);
         var created = await Create(client, input); await SetStatus(factory, created.ActaId, status);
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("No", input.DocumentDate, input.Sections)), HttpStatusCode.Conflict);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}", new UpdateActaDto("No", ActaApiTests.EditDate, input.Sections)), HttpStatusCode.Conflict);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}/participants", new { participants=Array.Empty<ParticipantInput>() }), HttpStatusCode.Conflict);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{created.ActaId}/participants/1/attendance", new { attended=true }), HttpStatusCode.Conflict);
     }
@@ -178,7 +182,7 @@ public sealed class MyActasTests
         using (var scope=factory.Services.CreateScope())
             await scope.ServiceProvider.GetRequiredService<MeetingsDbContext>().Set<Acta>().Where(a=>a.ActaId==acta.ActaId).ExecuteUpdateAsync(s=>s.SetProperty(a=>a.CreatedByUser,2));
         var root=$"/api/v1/actas/{acta.ActaId}";
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root,new UpdateActaDto("No",input.DocumentDate,input.Sections)),HttpStatusCode.NotFound);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root,new UpdateActaDto("No",ActaApiTests.EditDate,input.Sections)),HttpStatusCode.NotFound);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root+"/participants",new {participants=input.Participants}),HttpStatusCode.NotFound);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root+"/participants/1/attendance",new {attended=true}),HttpStatusCode.NotFound);
         await ActaApiTests.AssertFailure(await client.PatchAsJsonAsync(root+"/status",new {status="ANULADA"}),HttpStatusCode.NotFound);

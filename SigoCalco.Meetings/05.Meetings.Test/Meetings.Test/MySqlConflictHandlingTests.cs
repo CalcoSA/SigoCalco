@@ -72,7 +72,7 @@ public sealed class MySqlConflictHandlingTests
             "version" => client.PostAsJsonAsync($"/api/v1/templates/{templateId}/versions", new CreateTemplateVersionDto([new("Texto", "TEXTO", 1, false, null)])),
             "acta" or "idempotency" => ActaApiTests.SendAsync(client, input, key),
             "participants" => client.PutAsJsonAsync($"/api/v1/actas/{acta!.ActaId}/participants", new UpdateActaParticipantsDto([new("Nuevo", "new@example.invalid")])),
-            _ => client.PutAsJsonAsync($"/api/v1/actas/{acta!.ActaId}", new UpdateActaDto("Nuevo título", input.DocumentDate, input.Sections))
+            _ => client.PutAsJsonAsync($"/api/v1/actas/{acta!.ActaId}", new UpdateActaDto("Nuevo título", ActaApiTests.EditDate, input.Sections))
         };
         using var rejected = await Write();
         await ActaApiTests.AssertFailure(rejected, recognized ? HttpStatusCode.Conflict : HttpStatusCode.InternalServerError);

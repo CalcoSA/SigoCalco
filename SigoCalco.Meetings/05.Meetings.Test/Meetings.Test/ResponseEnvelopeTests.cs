@@ -31,7 +31,7 @@ public sealed class ResponseEnvelopeTests
             services.RemoveAll<IActaApplication>(); services.AddScoped<IActaApplication, ThrowingApplication>();
         } };
         using var client = factory.Client();
-        var input = new CreateActaDto(1, "X", new(2026, 11, 11), "R01", [], [], null);
+        var input = new CreateActaDto(1, "X", [], [], null);
         using var response = await ActaApiTests.SendAsync(client, input);
         await ActaApiTests.AssertFailure(response, HttpStatusCode.InternalServerError);
         Assert.DoesNotContain("secret-detail", await response.Content.ReadAsStringAsync());

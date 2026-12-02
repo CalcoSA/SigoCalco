@@ -146,7 +146,7 @@ public sealed class TemplateApiTests
             (await db.Set<MeetingsPermission>().SingleAsync(p => p.PermissionKey == MeetingsPermissions.GlobalManage)).PermissionValue = " ADMINISTRADOR ";
             await db.SaveChangesAsync();
         }
-        Assert.Equal(2, (await client.GetResultAsync<PagedTemplatesDto>("/api/v1/templates"))!.Items.Count);
+        Assert.Single((await client.GetResultAsync<PagedTemplatesDto>("/api/v1/templates"))!.Items);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/v1/templates", new CreateTemplateDto(1, "X", "CENTRO", "R02"))).StatusCode);
     }
 

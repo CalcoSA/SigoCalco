@@ -113,7 +113,10 @@ public sealed class NotificationTests
         var sent = Assert.Single(sender.Sent);
         Assert.Null(sent.MeetingId); Assert.Equal(result.ActaId, sent.ActaId);
         Assert.Equal("person@example.invalid", sent.RecipientEmail);
-        Assert.Contains("Se ha creado un acta", sent.TextBody); Assert.Contains("2026-11-11", sent.TextBody);
+        using var scope = factory.Services.CreateScope();
+        var acta = await scope.ServiceProvider.GetRequiredService<MeetingsDbContext>().Set<Acta>().SingleAsync();
+        Assert.Contains("Se ha creado un acta", sent.TextBody);
+        Assert.Contains(acta.DocumentDate.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), sent.TextBody);
     }
     [Fact]
     public void Composer_validates_recipients_encodes_HTML_and_builds_multipart_email()
