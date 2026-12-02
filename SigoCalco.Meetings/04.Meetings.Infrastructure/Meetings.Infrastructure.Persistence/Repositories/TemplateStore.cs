@@ -109,7 +109,7 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
         if (actaTypeId.HasValue) query = query.Where(t => t.ActaTypeId == actaTypeId);
         if (scope is not null) query = query.Where(t => t.Scope == scope);
         query = query.Where(t => t.Scope == "GLOBAL" && visibility.Global || t.Scope == "CENTRO" &&
-            (visibility.AllCenters || visibility.OwnCenters && centerCodes.Contains(t.SolutionCenterCode!)));
+            visibility.OwnCenters && centerCodes.Contains(t.SolutionCenterCode!));
         // A stable snapshot keeps pagination metadata and nested collections consistent.
         var isolation = context.Database.IsMySql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable;
         await using var transaction = await context.Database.BeginTransactionAsync(isolation, ct);

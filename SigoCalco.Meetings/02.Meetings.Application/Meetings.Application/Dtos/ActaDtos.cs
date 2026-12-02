@@ -4,8 +4,7 @@ using System.Text.Json.Serialization;
 namespace Meetings.Application.Dtos;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record CreateActaDto(int TemplateVersionId, string Title, DateOnly DocumentDate,
-    string SolutionCenterCode, IReadOnlyList<ActaSectionInput>? Sections,
+public sealed record CreateActaDto(int TemplateVersionId, string Title, IReadOnlyList<ActaSectionInput>? Sections,
     IReadOnlyList<ParticipantInput>? Participants, MeetingInput? Meeting);
 public sealed record ActaSectionInput(int TemplateSectionId, JsonElement? ContentJson);
 public sealed record ParticipantInput(string UserName, string Email, string ParticipantType = "EXTERNO", string? UserLogin = null);

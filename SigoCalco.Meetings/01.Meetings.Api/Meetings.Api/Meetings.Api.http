@@ -14,6 +14,12 @@
 @subtitleSectionId = 2
 @editableTextSectionId = 3
 @textActaId = 1
+@collectionTemplateId = 1
+@collectionVersionId = 1
+@tableSectionId = 1
+@listSectionId = 2
+@collectionActaId = 1
+@foreignTemplateVersionId = 1
 
 ### CORS: preflight de React, sin JWT ni body. Esperado 204 y Allow-Origin http://localhost:5173.
 # Usar la URL HTTPS directa: los preflight no deben depender de una redirección HTTP -> HTTPS.
@@ -214,8 +220,6 @@ Idempotency-Key: 55555555-5555-4555-8555-555555555555
 {
   "templateVersionId": {{textTemplateVersionId}},
   "title": "Seguimiento con textos",
-  "documentDate": "2026-11-25",
-  "solutionCenterCode": "{{solutionCenterCode}}",
   "sections": [
     {"templateSectionId":{{subtitleSectionId}},"contentJson":"Seguimiento del equipo de Tecnología"},
     {"templateSectionId":{{editableTextSectionId}},"contentJson":"Acuerdos registrados durante la reunión."}
@@ -357,8 +361,6 @@ Idempotency-Key: 11111111-1111-4111-8111-111111111111
 {
   "templateVersionId": {{templateVersionId}},
   "title": "Seguimiento mensual",
-  "documentDate": "2026-12-01",
-  "solutionCenterCode": "{{solutionCenterCode}}",
   "sections": [
     {"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Bogotá"}}
   ],
@@ -378,8 +380,6 @@ Idempotency-Key: 22222222-2222-4222-8222-222222222222
 {
   "templateVersionId": {{templateVersionId}},
   "title": "Seguimiento presencial",
-  "documentDate": "2026-12-01",
-  "solutionCenterCode": "{{solutionCenterCode}}",
   "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Sala principal"}}],
   "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
   "meeting": {
@@ -405,8 +405,6 @@ Idempotency-Key: 33333333-3333-4333-8333-333333333333
 {
   "templateVersionId": {{templateVersionId}},
   "title": "Seguimiento virtual",
-  "documentDate": "2026-12-01",
-  "solutionCenterCode": "{{solutionCenterCode}}",
   "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Reunión virtual"}}],
   "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
   "meeting": {
@@ -429,8 +427,6 @@ Idempotency-Key: 44444444-4444-4444-8444-444444444444
 {
   "templateVersionId": {{templateVersionId}},
   "title": "Seguimiento presencial sin reserva",
-  "documentDate": "2026-12-01",
-  "solutionCenterCode": "{{solutionCenterCode}}",
   "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Oficina"}}],
   "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
   "meeting": {
@@ -522,3 +518,151 @@ Content-Type: application/json
 # Última versión exclusivamente. Sin versiones: templateVersionId/versionNumber=null, sections:[], canCreateActa:false.
 GET {{baseUrl}}/api/v1/actas/available-templates?page=1&pageSize=20&scope=GLOBAL&actaTypeId={{actaTypeId}}
 Authorization: Bearer {{token}}
+
+### Requerimiento 6: Mis plantillas. Solo GLOBAL autorizadas y CENTRO propio; conteos ya filtrados.
+GET {{baseUrl}}/api/v1/templates?Page=1&PageSize=10&ActaTypeId={{actaTypeId}}&LatestVersionOnly=true
+Authorization: Bearer {{token}}
+
+### Requerimiento 7: disponibles. ACTAS_GESTION más permiso de plantilla. Sin excepción Administrador.
+GET {{baseUrl}}/api/v1/actas/available-templates?Page=1&PageSize=100&LatestVersionOnly=true
+Authorization: Bearer {{token}}
+
+### Acceso directo a versión CENTRO ajena: 403, aunque el usuario tenga gestión global.
+# Sustituir foreignTemplateVersionId por una versión existente de OTRO centro, no por un ID inexistente (404).
+GET {{baseUrl}}/api/v1/template-versions/{{foreignTemplateVersionId}}
+Authorization: Bearer {{token}}
+
+### Requerimientos 9/11: diseñar TABLA y LISTA. 201; reemplazar nombre si ya existe (409).
+# CENTRO requiere PLANTILLAS_CENTRO_GESTION y el código canónico del centro propio.
+# Para GLOBAL usar scope GLOBAL y solutionCenterCode null, con gestión global.
+# Copiar templateId, templateVersionId y los dos templateSectionId de result a las variables collection*.
+POST {{baseUrl}}/api/v1/templates/with-version
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actaTypeId": {{actaTypeId}},
+  "name": "Seguimiento con tabla y lista",
+  "scope": "CENTRO",
+  "solutionCenterCode": "{{solutionCenterCode}}",
+  "sections": [
+    {
+      "title": "Compromisos",
+      "contentType": "TABLA",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": {
+        "columns": [
+          { "key": "actividad", "label": "Actividad" },
+          { "key": "responsable", "label": "Responsable" }
+        ]
+      }
+    },
+    {
+      "title": "Agenda",
+      "contentType": "LISTA",
+      "sortOrder": 2,
+      "isRequired": true,
+      "configurationJson": { "mode": "BULLET" }
+    }
+  ]
+}
+
+### Requerimiento 10: crear acta sin fecha ni centro en el body. 201.
+# Reusar este UUID devuelve 409, también al día siguiente; no modifica el acta ni repite efectos.
+# Para una operación nueva usar un UUID nuevo. Copiar result.actaId en collectionActaId.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 6e916f47-c9a1-43db-8c19-a3768b87cab4
+
+{
+  "templateVersionId": {{collectionVersionId}},
+  "title": "Seguimiento del equipo",
+  "sections": [
+    {
+      "templateSectionId": {{tableSectionId}},
+      "contentJson": [
+        { "actividad": "Actualizar documentación", "responsable": "Tecnología" },
+        { "actividad": "Revisar pendientes", "responsable": "" }
+      ]
+    },
+    {
+      "templateSectionId": {{listSectionId}},
+      "contentJson": ["Revisión de pendientes", "Presentación de resultados", "Asignación de compromisos"]
+    }
+  ],
+  "participants": [],
+  "meeting": null
+}
+
+### Confirmar fecha colombiana, centro canónico y contenido persistido.
+GET {{baseUrl}}/api/v1/actas/{{collectionActaId}}
+Authorization: Bearer {{token}}
+
+### Editar BORRADOR: PUT conserva documentDate editable y reemplazo de contenido, sin cambiar centro/versión.
+PUT {{baseUrl}}/api/v1/actas/{{collectionActaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Seguimiento actualizado",
+  "documentDate": "2026-12-04",
+  "sections": [
+    {
+      "templateSectionId": {{tableSectionId}},
+      "contentJson": [{ "actividad": "Documentación revisada", "responsable": "Tecnología" }]
+    },
+    {
+      "templateSectionId": {{listSectionId}},
+      "contentJson": ["Presentación de resultados", "Cierre de compromisos"]
+    }
+  ]
+}
+
+### LISTA NUMBERED: nueva versión inmutable; no cambia la versión usada por el acta anterior.
+POST {{baseUrl}}/api/v1/templates/{{collectionTemplateId}}/versions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sections": [
+    {
+      "title": "Orden del día",
+      "contentType": "LISTA",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": { "mode": "NUMBERED" }
+    }
+  ]
+}
+
+### Campos retirados del POST: 400 por documentDate/solutionCenterCode, sin crear acta.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: a3e501b9-bb8e-4bb7-864d-0c5e72b19072
+
+{
+  "templateVersionId": {{collectionVersionId}},
+  "title": "No debe guardarse",
+  "documentDate": "1999-01-01",
+  "solutionCenterCode": "OTRO_CENTRO",
+  "sections": [],
+  "participants": [],
+  "meeting": null
+}
+
+### POST con versión CENTRO ajena: 403 antes de validar contenido y sin escrituras.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: c5d6f09c-8a15-4ef9-9d5e-a591f3e44076
+
+{
+  "templateVersionId": {{foreignTemplateVersionId}},
+  "title": "No debe guardarse",
+  "sections": [],
+  "participants": [],
+  "meeting": null
+}

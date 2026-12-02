@@ -38,28 +38,41 @@ public sealed class TemplateManagementTests
         db.AddRange(templates); await db.SaveChangesAsync(); return templates;
     }
     [Theory]
-    [InlineData(MeetingsPermissions.GlobalManage, "Global,Propia,Ajena")]
+    [InlineData(MeetingsPermissions.GlobalManage, "Global")]
     [InlineData(MeetingsPermissions.GlobalRead, "Global")]
     [InlineData(MeetingsPermissions.CenterManage, "Propia")]
     [InlineData(MeetingsPermissions.CenterRead, "Propia")]
     [InlineData(MeetingsPermissions.GlobalRead + "," + MeetingsPermissions.CenterRead, "Global,Propia")]
-    [InlineData(MeetingsPermissions.GlobalManage + "," + MeetingsPermissions.CenterManage, "Global,Propia,Ajena")]
+    [InlineData(MeetingsPermissions.GlobalManage + "," + MeetingsPermissions.CenterManage, "Global,Propia")]
+    [InlineData(MeetingsPermissions.GlobalManage + "," + MeetingsPermissions.CenterRead, "Global,Propia")]
     public async Task Visibility_filters_pagination_and_detail_obey_same_rules(string grants, string expected)
     {
         using var factory = new MeetingsApiFactory(); using var client = factory.Client();
-        var templates = await Seed(factory); await SetPermissions(factory, grants.Split(','));
+        var templates = await Seed(factory); await SetPermissions(factory, [.. grants.Split(','), MeetingsPermissions.ActasManage]);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<MeetingsDbContext>();
+            db.Add(new ActaStatus { Name = "BORRADOR" }); await db.SaveChangesAsync();
+        }
         var names = expected.Split(',');
         var listing = (await client.GetResultAsync<PagedTemplatesDto>("/api/v1/templates?pageSize=1"))!;
         Assert.Equal(names.Length, listing.TotalCount); Assert.Equal(names.Length, listing.TotalPages); Assert.Single(listing.Items);
         var full = (await client.GetResultAsync<PagedTemplatesDto>("/api/v1/templates"))!;
         Assert.Equal(names.Order(), full.Items.Select(t => t.Name).Order());
         Assert.Equal(full.Items.Count, full.Items.Select(t => t.TemplateId).Distinct().Count());
+        var available = (await client.GetResultAsync<PagedAvailableTemplatesDto>("/api/v1/actas/available-templates?pageSize=1"))!;
+        Assert.Equal(names.Length, available.TotalCount); Assert.Equal(names.Length, available.TotalPages); Assert.Single(available.Items);
+        var availableAll = (await client.GetResultAsync<PagedAvailableTemplatesDto>("/api/v1/actas/available-templates?latestVersionOnly=false"))!;
+        Assert.Equal(names.Order(), availableAll.Items.Select(t => t.Name).Order());
         foreach (var scopeName in new[] { "GLOBAL", "CENTRO" })
         {
             var filtered = (await client.GetResultAsync<PagedTemplatesDto>($"/api/v1/templates?scope={scopeName}&actaTypeId=1"))!;
             var visible = full.Items.Where(t => t.Scope == scopeName && t.ActaTypeId == 1).ToArray();
             Assert.Equal(visible.Length, filtered.TotalCount);
             Assert.Equal(visible.Select(t => t.TemplateId), filtered.Items.Select(t => t.TemplateId));
+            var availableFiltered = (await client.GetResultAsync<PagedAvailableTemplatesDto>($"/api/v1/actas/available-templates?scope={scopeName}&actaTypeId=1"))!;
+            Assert.Equal(visible.Length, availableFiltered.TotalCount);
+            Assert.Equal(visible.Select(t => t.TemplateId), availableFiltered.Items.Select(t => t.TemplateId));
         }
         foreach (var template in templates)
         {
@@ -68,6 +81,8 @@ public sealed class TemplateManagementTests
             using var detail = await client.GetAsync($"/api/v1/template-versions/{template.Versions[0].TemplateVersionId}");
             Assert.Equal(permitted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, versions.StatusCode);
             Assert.Equal(permitted ? HttpStatusCode.OK : HttpStatusCode.Forbidden, detail.StatusCode);
+            using var create = await ActaApiTests.SendAsync(client, new(template.Versions[0].TemplateVersionId, "Uso de versión", [], [], null));
+            Assert.Equal(permitted ? HttpStatusCode.Created : HttpStatusCode.Forbidden, create.StatusCode);
             if (permitted)
             {
                 var dto = (await detail.Content.ReadResultAsync<TemplateVersionDetailDto>())!;
@@ -75,6 +90,8 @@ public sealed class TemplateManagementTests
                 Assert.Equal(template.SolutionCenterCode, dto.SolutionCenterCode); Assert.Single(dto.Sections);
             }
         }
+        using (var scope = factory.Services.CreateScope())
+            Assert.Equal(names.Length, await scope.ServiceProvider.GetRequiredService<MeetingsDbContext>().Set<Acta>().CountAsync());
     }
     [Theory]
     [InlineData(MeetingsPermissions.GlobalManage, true, false, false)]

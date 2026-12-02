@@ -145,7 +145,7 @@ public sealed class MySqlVerificationTests
             if (string.IsNullOrWhiteSpace(creationGrant.PermissionValue))
             {
                 using var denied = await ActaApiTests.SendAsync(client, new CreateActaDto(
-                    versions[0]!.TemplateVersionId, "No debe persistirse", DateOnly.FromDateTime(DateTime.UtcNow), "R01", [], [], null));
+                    versions[0]!.TemplateVersionId, "No debe persistirse", [], [], null));
                 await ActaApiTests.AssertFailure(denied, HttpStatusCode.Forbidden);
             }
         }

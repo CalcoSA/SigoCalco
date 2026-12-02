@@ -15,6 +15,7 @@ namespace Meetings.Test;
 
 public sealed class ActaApiTests
 {
+    internal static DateOnly EditDate => new(2026, 11, 11);
     public static async Task<CreateActaDto> PrepareAsync(MeetingsApiFactory factory, HttpClient client, bool grant = true, int type = 1, string scopeName = "GLOBAL")
     {
         using (var scope = factory.Services.CreateScope())
@@ -30,7 +31,7 @@ public sealed class ActaApiTests
         using var versionResponse = await client.PostAsJsonAsync($"/api/v1/templates/{template.TemplateId}/versions",
             new CreateTemplateVersionDto([new("Información", "FORMULARIO", 1, true, TemplateApiTests.Form)]));
         var version = (await versionResponse.Content.ReadResultAsync<TemplateVersionDto>())!;
-        return new(version.TemplateVersionId, "Seguimiento", new DateOnly(2026, 11, 11), "R01",
+        return new(version.TemplateVersionId, "Seguimiento",
             [new(version.Sections.Single().TemplateSectionId, JsonSerializer.Deserialize<JsonElement>("""{"fecha":"2026-11-11","hora":"10:00","lugar":"Bogotá"}"""))],
             [new("Persona de prueba", "person@example.invalid")], null);
     }
@@ -123,9 +124,16 @@ public sealed class ActaApiTests
     {
         using var factory = new MeetingsApiFactory(); using var client = factory.Client();
         var input = await PrepareAsync(factory, client, fault != "permission");
+        if (fault == "center")
+        {
+            using var setupScope = factory.Services.CreateScope();
+            var setupDb = setupScope.ServiceProvider.GetRequiredService<MeetingsDbContext>();
+            var template = await setupDb.Set<Template>().SingleAsync();
+            template.Scope = "CENTRO"; template.SolutionCenterCode = "R02";
+            await setupDb.SaveChangesAsync();
+        }
         input = fault switch
         {
-            "center" => input with { SolutionCenterCode = "R02" },
             "content" => input with { Sections = [input.Sections![0] with { ContentJson = JsonSerializer.Deserialize<JsonElement>("""{"fecha":42,"hora":"10:00","lugar":"X"}""") }] },
             "section" => input with { Sections = [input.Sections![0] with { TemplateSectionId = 999 }] },
             "missingSection" => input with { Sections = [] },
@@ -208,7 +216,7 @@ public sealed class ActaApiTests
         var input = await PrepareAsync(factory, client);
         using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<MeetingsDbContext>();
         var acta = new Acta { ActaCode = "ROLLBACK", ActaTypeId = 1, TemplateVersionId = input.TemplateVersionId,
-            SolutionCenterCode = "R01", Title = "Rollback", DocumentDate = input.DocumentDate, CreatedByUser = 1, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
+            SolutionCenterCode = "R01", Title = "Rollback", DocumentDate = ActaApiTests.EditDate, CreatedByUser = 1, CreatedAt = DateTime.UtcNow, UpdatedAt = DateTime.UtcNow };
         // A late meeting CHECK failure occurs after the acta, sections and participant were saved inside the transaction.
         var meeting = new ScheduledMeeting { Modality = "VIRTUAL", StartAtUtc = DateTime.UtcNow, EndAtUtc = DateTime.UtcNow.AddHours(-1), OrganizerUserId = 1 };
         await Assert.ThrowsAsync<DbUpdateException>(() => new ActaStore(db).CreateAsync(new NewActa(acta,

@@ -27,7 +27,7 @@ public sealed class SubtitleActaTests
                 [new(OriginalTitle, "SUBTITULO", 1, false, null)]));
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var template = (await response.Content.ReadResultAsync<CreatedTemplateWithVersionDto>())!;
-        return (template, new(template.TemplateVersionId, "Acta de seguimiento", new(2026, 11, 27), "R01", [], [], null));
+        return (template, new(template.TemplateVersionId, "Acta de seguimiento", [], [], null));
     }
 
     private static void AssertSubtitle(ActaDetailDto detail, string expected)
@@ -78,7 +78,7 @@ public sealed class SubtitleActaTests
         var nextActa = await MyActasTests.Create(client, input with { TemplateVersionId = newVersion.TemplateVersionId });
         var nextDetail = (await client.GetResultAsync<ActaDetailDto>(Url(nextActa.ActaId)))!;
         Assert.Equal("Título de la versión posterior", Assert.Single(nextDetail.Sections).ContentJson!.Value.GetString());
-        using var edit = await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate, [new(id, Text(CustomTitle))]));
+        using var edit = await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate, [new(id, Text(CustomTitle))]));
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
         AssertSubtitle((await edit.Content.ReadResultAsync<ActaDetailDto>())!, CustomTitle);
         AssertSubtitle((await client.GetResultAsync<ActaDetailDto>(Url(acta.ActaId)))!, CustomTitle);
@@ -88,7 +88,7 @@ public sealed class SubtitleActaTests
         // PUT retains the existing full-replacement contract. Omission or null uses the original version's title.
         foreach (var sections in new ActaSectionInput[][] { [], [new(id, null)] })
         {
-            using var reset = await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate, sections));
+            using var reset = await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate, sections));
             Assert.Equal(HttpStatusCode.OK, reset.StatusCode);
             var result = (await reset.Content.ReadResultAsync<ActaDetailDto>())!;
             AssertSubtitle(result, OriginalTitle); Assert.Equal(template.TemplateVersionId, result.TemplateVersionId);
@@ -111,7 +111,7 @@ public sealed class SubtitleActaTests
         var acta = await MyActasTests.Create(client, input);
         var sections = new ActaSectionInput[] { new(template.Sections[0].TemplateSectionId, JsonSerializer.Deserialize<JsonElement>(json)) };
         await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = sections }), HttpStatusCode.BadRequest);
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto("No guardar", input.DocumentDate, sections)), HttpStatusCode.BadRequest);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto("No guardar", ActaApiTests.EditDate, sections)), HttpStatusCode.BadRequest);
         var detail = (await client.GetResultAsync<ActaDetailDto>(Url(acta.ActaId)))!;
         AssertSubtitle(detail, OriginalTitle); Assert.Equal(input.Title, detail.Acta.Title);
         using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<MeetingsDbContext>();
@@ -129,7 +129,7 @@ public sealed class SubtitleActaTests
         var acta = await MyActasTests.Create(client, input);
         using var change = await client.PatchAsJsonAsync(Url(acta.ActaId) + "/status", new { status });
         Assert.Equal(HttpStatusCode.OK, change.StatusCode);
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate,
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate,
             [new(template.Sections[0].TemplateSectionId, Text(CustomTitle))])), HttpStatusCode.Conflict);
         AssertSubtitle((await client.GetResultAsync<ActaDetailDto>(Url(acta.ActaId)))!, OriginalTitle);
     }
@@ -176,11 +176,11 @@ public sealed class SubtitleActaTests
         var acta = await MyActasTests.Create(client, input with { Sections = sections, Participants = [SharedActasTests.Internal()] });
         SharedActasTests.Authenticate(client, 2);
         AssertSubtitle((await client.GetResultAsync<ActaDetailDto>(Url(acta.ActaId)))!, CustomTitle);
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate, sections)), HttpStatusCode.Forbidden);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate, sections)), HttpStatusCode.Forbidden);
         SharedActasTests.Authenticate(client, 3); // Administrator with ACTAS_GESTION, but not the owner.
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate, sections)), HttpStatusCode.NotFound);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate, sections)), HttpStatusCode.NotFound);
         using var anonymous = factory.Client(false);
-        await ActaApiTests.AssertFailure(await anonymous.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, input.DocumentDate, sections)), HttpStatusCode.Unauthorized);
+        await ActaApiTests.AssertFailure(await anonymous.PutAsJsonAsync(Url(acta.ActaId), new UpdateActaDto(input.Title, ActaApiTests.EditDate, sections)), HttpStatusCode.Unauthorized);
         using var scope = factory.Services.CreateScope(); var db = scope.ServiceProvider.GetRequiredService<MeetingsDbContext>();
         Assert.Equal(CustomTitle, JsonSerializer.Deserialize<string>((await db.Set<ActaSection>().SingleAsync()).ContentJson!));
     }

@@ -135,7 +135,7 @@ public sealed class SharedActasTests
         var root = $"/api/v1/actas/{created.ActaId}";
         var detail = (await client.GetResultAsync<ActaDetailDto>(root))!;
         var expected = grant ? HttpStatusCode.NotFound : HttpStatusCode.Forbidden;
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root, new UpdateActaDto("No", input.DocumentDate, input.Sections)), expected);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root, new UpdateActaDto("No", ActaApiTests.EditDate, input.Sections)), expected);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root + "/participants", new { participants = Array.Empty<ParticipantInput>() }), expected);
         await ActaApiTests.AssertFailure(await client.PutAsJsonAsync(root + $"/participants/{detail.Participants[0].ParticipantId}/attendance", new { attended = true }), expected);
         foreach (var status in new[] { "PUBLICADA", "ANULADA" })
