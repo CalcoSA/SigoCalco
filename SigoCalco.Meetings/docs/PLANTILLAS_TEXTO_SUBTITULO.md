@@ -1,6 +1,8 @@
 # Plantillas: TEXTO, SUBTITULO y nombres únicos
 
-Entrega del 25/11/2026. Implementación y pruebas terminadas; **migración 08 pendiente de aprobación y de ejecución en `bdcalco_sigocalco`**. Aplicarla antes de ejecutar este backend sobre esa base: el modelo EF ya consulta la columna calculada `name_normalized`. No hay migración automática al iniciar la API.
+Actualización del 27/11/2026: SUBTITULO admite texto particular editable por acta, con el título de su versión como valor predeterminado. **Este ajuste no requiere migración SQL adicional**: reutiliza `sigocalco_meetings_acta_section.content_json` y no modifica el contrato de plantillas/versiones.
+
+La entrega del 25/11/2026 dejó la migración 08 pendiente de aprobación y ejecución en `bdcalco_sigocalco`. Esa migración previa introduce SUBTITULO y el nombre único; sigue siendo un requisito del esquema implementado. No hay migración automática al iniciar la API. En este ajuste no se consultó ni modificó la base real para comprobar el estado de aquella migración.
 
 ## Contrato de las secciones
 
@@ -9,13 +11,13 @@ Entrega del 25/11/2026. Implementación y pruebas terminadas; **migración 08 pe
 | TEXTO `{"mode":"FIXED","defaultText":"Texto institucional"}` | El servidor guarda el texto de la versión original. Se puede omitir la sección, enviar null o devolver exactamente ese string. Otro contenido devuelve 400. |
 | TEXTO `{"mode":"EDITABLE","defaultText":"Borrador"}` | Admite un string JSON como contenido. Ausencia/null usa el valor inicial; `""` permite vaciar una sección opcional. Si es obligatoria, el valor efectivo no puede estar vacío ni contener solo espacios. |
 | TEXTO histórico con configuración null o sin `mode` | Se interpreta como editable. Un `defaultText` string puede precargar contenido. Se conserva el JSON histórico sin reescribirlo; otras propiedades históricas sin `mode` no se interpretan. |
-| SUBTITULO | El texto visible es `title`, en su `sortOrder`. Requiere `isRequired:false` y `configurationJson:null`; no admite contenido ni crea una fila de contenido del acta. |
+| SUBTITULO | Conserva `title` de la plantilla como valor predeterminado y `sortOrder`. Requiere `isRequired:false` y `configurationJson:null`. El acta guarda su texto particular en `contentJson`, como string no vacío. Ausencia/null usa el título de la versión original. |
 
 Los modos nuevos son exactamente `FIXED` y `EDITABLE`, con `defaultText` obligatorio y de tipo string. FIXED exige texto no vacío. Configuraciones nuevas con modo inválido, campos adicionales o tipos incorrectos devuelven 400. El JSON de TEXTO es, por ejemplo, `"contentJson":"Contenido escrito"`, no un objeto `{"text":"..."}` ni un JSON doblemente serializado.
 
 LISTA, TABLA, FORMULARIO y PARTICIPANTES conservan sus reglas anteriores. Los límites de tamaño y la validación de propiedades JSON duplicadas siguen vigentes.
 
-Los GET de versiones, detalle de versión, plantillas disponibles para actas y detalle del acta conservan los mismos DTO. Devuelven `contentType`, `configurationJson`, `title`, `sortOrder` e `isRequired`. El detalle del acta incluye SUBTITULO con contenido null desde la definición de la versión, sin crear contenido editable. Crear una versión posterior no cambia configuraciones, secciones ni actas de versiones anteriores.
+Los GET de versiones, detalle de versión, plantillas disponibles para actas y detalle del acta conservan los mismos DTO. Devuelven `contentType`, `configurationJson`, `title`, `sortOrder` e `isRequired`. En el detalle del acta, SUBTITULO devuelve el título original de la plantilla en `title` y el subtítulo particular en `contentJson`. Para actas históricas sin fila de contenido, con SQL NULL o con JSON null, devuelve el título original como contenido efectivo, sin insertar ni actualizar registros. Crear una versión posterior no cambia configuraciones, secciones ni actas de versiones anteriores.
 
 ## Ejemplos para Swagger
 
@@ -64,31 +66,51 @@ Para `POST /api/v1/templates/{templateId}/versions`, enviar únicamente `{"secti
 
 ### Crear o editar contenido del acta
 
-`POST /api/v1/actas`, con un nuevo UUID en el encabezado `Idempotency-Key` → 201. En este ejemplo 30 es la versión y 103 la sección EDITABLE:
+`POST /api/v1/actas`, con un nuevo UUID en el encabezado `Idempotency-Key` → 201. En este ejemplo 30 es la versión, 102 el SUBTITULO y 103 la sección EDITABLE:
 
 ```json
 {
   "templateVersionId": 30,
   "title": "Seguimiento",
-  "documentDate": "2026-11-25",
-  "solutionCenterCode": "CENTRO_ASIGNADO",
-  "sections": [{"templateSectionId":103,"contentJson":"Acuerdos registrados durante la reunión."}],
+  "sections": [
+    {"templateSectionId":102,"contentJson":"Seguimiento del equipo de Tecnología"},
+    {"templateSectionId":103,"contentJson":"Acuerdos registrados durante la reunión."}
+  ],
   "participants": [],
   "meeting": null
 }
 ```
 
-FIXED se incorpora desde la versión; SUBTITULO no necesita enviarse. Para editar un borrador propio, `PUT /api/v1/actas/{actaId}` → 200:
+FIXED se incorpora desde la versión. Si se omite SUBTITULO o se envía `contentJson:null`, se guarda el `title` de su versión. Para comprobar todos los valores iniciales, crear otra acta con `sections:[]` y un UUID diferente. Para editar un borrador propio, `PUT /api/v1/actas/{actaId}` → 200:
 
 ```json
 {
   "title": "Seguimiento actualizado",
   "documentDate": "2026-11-25",
-  "sections": [{"templateSectionId":103,"contentJson":"Observaciones actualizadas."}]
+  "sections": [
+    {"templateSectionId":102,"contentJson":"Seguimiento actualizado del equipo de Tecnología"},
+    {"templateSectionId":103,"contentJson":"Observaciones actualizadas."}
+  ]
 }
 ```
 
-La lista `sections` conserva la semántica existente de sustitución del contenido del acta; incluir todas las secciones editables que se quieran conservar. Para comprobar el bloqueo, enviar en cualquiera de esos bodies `{"templateSectionId":101,"contentJson":"Texto fijo manipulado"}` (101 = sección FIXED) devuelve 400, sin escrituras parciales. Enviar contenido para SUBTITULO también devuelve 400. Los ejemplos no envían correos al tener `participants:[]`.
+La lista `sections` conserva la semántica existente de sustitución del contenido del acta; incluir todas las secciones editables que se quieran conservar, incluido el subtítulo personalizado. En PUT, omitirlo o enviar null restaura el título de la versión original. Solo puede editar el propietario con ACTAS_GESTION y estado BORRADOR: sin permiso devuelve 403; usuario ajeno con gestión, 404; PUBLICADA/ANULADA, 409; JWT inválido, 401. No se modifica el título ni el JSON de la sección de plantilla.
+
+SUBTITULO rechaza `""`, strings de solo espacios, objetos, arreglos, números y booleanos con 400, sin guardar cambios. Por ejemplo, sustituir su contenido por `{"templateSectionId":102,"contentJson":{"text":"Título"}}`. Para comprobar que FIXED sigue protegido, enviar `{"templateSectionId":101,"contentJson":"Texto fijo manipulado"}` (101 = sección FIXED) también devuelve 400. Los ejemplos no envían correos al tener `participants:[]`.
+
+`GET /api/v1/actas/{actaId}` devuelve la sección así, tanto al propietario como a un participante con acceso de lectura:
+
+```json
+{
+  "templateSectionId": 102,
+  "title": "DESARROLLO DE LA REUNIÓN",
+  "contentType": "SUBTITULO",
+  "sortOrder": 2,
+  "isRequired": false,
+  "configurationJson": null,
+  "contentJson": "Seguimiento actualizado del equipo de Tecnología"
+}
+```
 
 ### Comprobar nombre duplicado
 
@@ -134,9 +156,20 @@ La migración aborta antes del primer ALTER si detecta duplicados. No los resuel
 
 ## Adaptación de React pendiente
 
-React no se modificó. Debe representar SUBTITULO como encabezado usando `title` y `sortOrder`, sin input. TEXTO FIXED se muestra desde `defaultText`, sin permitir edición; la API igualmente rechaza manipulaciones. TEXTO EDITABLE utiliza un campo de texto con precarga, y envía un string en `contentJson`. Configuración histórica null/sin mode se trata como editable. Usar siempre los IDs de sección de la versión elegida y mostrar el mensaje estándar de 409 para nombres repetidos.
+React no se modificó. Al diseñar una plantilla, SUBTITULO mantiene su contrato actual. Al diligenciar un acta, debe precargar `title` y permitir personalizarlo; al editar o visualizar un acta existente debe usar `contentJson` y respetar `sortOrder`. Las consultas históricas ya devuelven el valor efectivo. TEXTO FIXED se muestra desde `defaultText`, sin permitir edición; la API igualmente rechaza manipulaciones. TEXTO EDITABLE conserva su campo de texto con precarga y envía un string en `contentJson`. Configuración histórica null/sin mode se trata como editable. Usar siempre los IDs de sección de la versión elegida y mostrar el mensaje estándar de 409 para nombres repetidos.
 
-## Verificación y archivos
+## Verificación del ajuste del 27/11/2026
+
+- Release: 0 errores y 0 advertencias.
+- Pruebas enfocadas de secciones: 60 aprobadas. Suite completa: **289 aprobadas, 0 fallidas y 4 omitidas**, de 293. Las cuatro integraciones MySQL no se habilitaron; se utilizaron bases SQLite en memoria, sin conectarse ni escribir en la base real.
+- Se añadieron 18 casos en `SubtitleActaTests.cs`: creación con valor predeterminado/personalizado, edición de borrador, contenido inválido sin cambios parciales, PUBLICADA/ANULADA, permisos/propiedad/JWT, lectura por participante, historia con fila ausente/SQL NULL/JSON null e inmutabilidad de versiones.
+- `TemplateSectionEvolutionTests.cs` refleja ahora contenido persistido para SUBTITULO y conserva las comprobaciones de TEXTO FIXED/EDITABLE y versiones. Su flujo compartido con MySQL quedó actualizado, aunque esa integración no se ejecutó en esta entrega.
+- Se ajustaron `SubtitleSectionValidator` en `TextSectionValidator.cs`, `ActaApplication.cs` y la proyección de lectura en `ActaStore.Management.cs`. `SectionJsonValidator` se reutiliza con sus límites y validaciones existentes. Swagger se actualizó en los controladores de actas y plantillas; ejemplos completos en `Meetings.Api.http`.
+- Sin cambios de esquema, DTO, Authentication, Reservations, React, CORS, SMTP, permisos, appsettings privados ni gitignore. Sin commit, push o merge.
+
+Resultados de esta ejecución en `artifacts/subtitle-editable-20261127/`, ignorados por las reglas existentes del repositorio. No se modificaron dichas reglas.
+
+## Verificación y archivos de la entrega del 25/11/2026
 
 - Release: compilación sin errores ni advertencias.
 - Suite completa: 274 aprobadas, 0 fallidas y 1 omitida de 275. Se omitió deliberadamente la prueba que escribe en la base real.

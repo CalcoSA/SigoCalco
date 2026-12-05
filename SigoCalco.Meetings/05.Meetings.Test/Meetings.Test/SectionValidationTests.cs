@@ -6,7 +6,7 @@ namespace Meetings.Test;
 
 public sealed class SectionValidationTests
 {
-    private readonly SectionJsonValidator validator = new([new FormSectionValidator(), new TextSectionValidator(), new SubtitleSectionValidator()]);
+    private readonly SectionJsonValidator validator = new([new FormSectionValidator(), new TextSectionValidator(), new SubtitleSectionValidator(), new TableSectionValidator(), new ListSectionValidator()]);
     private static JsonElement Json(string value) => JsonSerializer.Deserialize<JsonElement>(value);
 
     [Fact]

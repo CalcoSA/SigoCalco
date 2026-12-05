@@ -8,6 +8,10 @@ namespace Meetings.Api.Controllers;
 
 [ApiController]
 [Authorize]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status403Forbidden)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+[ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status500InternalServerError)]
 [Route("api/v1/template-versions")]
 public sealed class TemplateVersionsController(ITemplateApplication application) : ControllerBase
 {

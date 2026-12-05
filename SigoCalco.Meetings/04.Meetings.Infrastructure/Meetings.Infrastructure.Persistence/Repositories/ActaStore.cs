@@ -5,7 +5,6 @@ using Meetings.Domain.Exceptions;
 using Meetings.Domain.Models.Actas;
 using Meetings.Infrastructure.Persistence.Data;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 
 namespace Meetings.Infrastructure.Persistence.Repositories;
 
@@ -84,7 +83,7 @@ public sealed partial class ActaStore(MeetingsDbContext db) : IActaStore
                 return new(input.Acta.ActaId, input.Acta.ActaCode, input.Meeting?.MeetingId, input.Meeting?.Modality,
                     input.Meeting?.Modality == "PRESENCIAL" && input.RoomId is not null ? new("RESERVATIONS", "PENDIENTE", false) : null);
             }
-            catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+            catch (Exception ex) when (MySqlConflicts.IsDuplicate(ex, MySqlConflicts.ActaCode, MySqlConflicts.ParticipantEmail))
             {
                 await transaction.RollbackAsync(CancellationToken.None);
                 await transaction.DisposeAsync();
@@ -92,6 +91,12 @@ public sealed partial class ActaStore(MeetingsDbContext db) : IActaStore
                 if (await db.Set<Acta>().AnyAsync(a => a.ActaCode == input.Acta.ActaCode, ct)) throw Duplicate();
                 // Another request may have inserted the same participant email. Re-read under a new transaction.
                 if (attempt >= 2) throw new MeetingsRequestException(409, "Conflicto concurrente. Reintente con la misma Idempotency-Key.");
+            }
+            catch (Exception ex) when (MySqlConflicts.IsLockConflict(ex))
+            {
+                await transaction.RollbackAsync(CancellationToken.None);
+                db.ChangeTracker.Clear();
+                throw new MeetingsRequestException(409, "Conflicto concurrente. Reintente con la misma Idempotency-Key.");
             }
             catch
             {

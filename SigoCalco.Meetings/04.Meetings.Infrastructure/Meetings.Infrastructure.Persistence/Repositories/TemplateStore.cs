@@ -5,7 +5,6 @@ using Meetings.Domain.Exceptions;
 using Meetings.Domain.Models.Actas;
 using Meetings.Infrastructure.Persistence.Data;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 
 namespace Meetings.Infrastructure.Persistence.Repositories;
 
@@ -20,8 +19,10 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
         await RequireAvailableNameAsync(template.Name, null, ct);
         context.Add(template);
         try { await context.SaveChangesAsync(ct); }
-        catch (DbUpdateException ex) when (ex.InnerException is MySqlException mysql && IsNameConflict(mysql))
+        catch (Exception ex) when (MySqlConflicts.IsDuplicate(ex, MySqlConflicts.TemplateName))
         { context.ChangeTracker.Clear(); throw DuplicateName(); }
+        catch (Exception ex) when (MySqlConflicts.IsLockConflict(ex))
+        { context.ChangeTracker.Clear(); throw ConcurrentChange(); }
         return template.TemplateId;
     }
     private async Task RequireAvailableNameAsync(string name, int? exceptId, CancellationToken ct)
@@ -30,8 +31,7 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
         if (await context.Set<Template>().AnyAsync(t => (!exceptId.HasValue || t.TemplateId != exceptId.Value) &&
             EF.Property<string>(t, "NormalizedName") == normalized, ct)) throw DuplicateName();
     }
-    private static bool IsNameConflict(MySqlException error) => error.Number == 1062 &&
-        error.Message.Contains("UX_meetings_template_name_normalized", StringComparison.OrdinalIgnoreCase);
+    private static MeetingsRequestException ConcurrentChange() => new(409, "La plantilla está siendo modificada; vuelva a intentar.");
     private static MeetingsRequestException DuplicateName() => new(409, "Ya existe una plantilla con ese nombre, independientemente de su ámbito o centro.");
     public async Task<IReadOnlyDictionary<string, string>> GetPermissionsAsync(CancellationToken ct) =>
         await context.Set<MeetingsPermission>().AsNoTracking().ToDictionaryAsync(p => p.PermissionKey, p => p.PermissionValue, ct);
@@ -61,7 +61,8 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
             if (await context.Set<Template>().Where(t => t.TemplateId == templateId).ExecuteUpdateAsync(s => s.SetProperty(t => t.Name, name), ct) != 1)
                 throw MeetingsRequestException.NotFound("No se encontró la plantilla.");
         }
-        catch (MySqlException ex) when (IsNameConflict(ex)) { throw DuplicateName(); }
+        catch (Exception ex) when (MySqlConflicts.IsDuplicate(ex, MySqlConflicts.TemplateName)) { throw DuplicateName(); }
+        catch (Exception ex) when (MySqlConflicts.IsLockConflict(ex)) { throw ConcurrentChange(); }
     }
 
     public async Task<TemplateVersion> CreateVersionAsync(TemplateVersion version, CancellationToken ct)
@@ -87,9 +88,9 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
             await transaction.CommitAsync(ct);
             return version;
         }
-        catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 })
+        catch (Exception ex) when (MySqlConflicts.IsDuplicate(ex, MySqlConflicts.TemplateVersion) || MySqlConflicts.IsLockConflict(ex))
         {
-            await transaction.RollbackAsync(ct);
+            await transaction.RollbackAsync(CancellationToken.None);
             context.ChangeTracker.Clear();
             throw new MeetingsRequestException(409, "Conflicto al crear la versión; vuelva a intentar.");
         }
@@ -108,7 +109,7 @@ public sealed class TemplateStore(MeetingsDbContext context) : ITemplateStore
         if (actaTypeId.HasValue) query = query.Where(t => t.ActaTypeId == actaTypeId);
         if (scope is not null) query = query.Where(t => t.Scope == scope);
         query = query.Where(t => t.Scope == "GLOBAL" && visibility.Global || t.Scope == "CENTRO" &&
-            (visibility.AllCenters || visibility.OwnCenters && centerCodes.Contains(t.SolutionCenterCode!)));
+            visibility.OwnCenters && centerCodes.Contains(t.SolutionCenterCode!));
         // A stable snapshot keeps pagination metadata and nested collections consistent.
         var isolation = context.Database.IsMySql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable;
         await using var transaction = await context.Database.BeginTransactionAsync(isolation, ct);

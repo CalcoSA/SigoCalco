@@ -5,9 +5,9 @@ using Meetings.Domain.Models.Actas;
 
 namespace Meetings.Application.Services;
 
-public sealed record TemplateVisibility(bool Global, bool OwnCenters, bool AllCenters)
+public sealed record TemplateVisibility(bool Global, bool OwnCenters)
 {
-    public bool Any => Global || OwnCenters || AllCenters;
+    public bool Any => Global || OwnCenters;
 }
 public static class MeetingsPermissions
 {
@@ -27,12 +27,12 @@ public static class MeetingsPermissions
     {
         var globalManage = Allowed(permissions, actor, GlobalManage);
         return new(globalManage || Allowed(permissions, actor, GlobalRead),
-            Allowed(permissions, actor, CenterManage) || Allowed(permissions, actor, CenterRead), globalManage);
+            Allowed(permissions, actor, CenterManage) || Allowed(permissions, actor, CenterRead));
     }
     public static void RequireRead(Template template, IReadOnlyDictionary<string, string> permissions, MeetingsIdentity actor)
     {
         var access = Visibility(permissions, actor);
-        if (!(template.Scope == "GLOBAL" ? access.Global : access.AllCenters || access.OwnCenters && OwnsCenter(actor, template.SolutionCenterCode)))
+        if (!(template.Scope == "GLOBAL" ? access.Global : access.OwnCenters && OwnsCenter(actor, template.SolutionCenterCode)))
             throw MeetingsRequestException.Forbidden();
     }
     public static void RequireManage(Template template, IReadOnlyDictionary<string, string> permissions, MeetingsIdentity actor)

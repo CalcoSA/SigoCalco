@@ -4,7 +4,6 @@ using Meetings.Application.Dtos;
 using Meetings.Domain.Exceptions;
 using Meetings.Domain.Models.Actas;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 
 namespace Meetings.Infrastructure.Persistence.Repositories;
 
@@ -53,7 +52,7 @@ public sealed partial class ActaStore
         var contents = await db.Set<ActaSection>().AsNoTracking().Where(s => s.ActaId == id).ToDictionaryAsync(s => s.TemplateSectionId, ct);
         var sections = source.Version.Sections.OrderBy(s => s.SortOrder).Select(s => new ActaSectionDto(
             s.TemplateSectionId, s.Title, s.ContentType, s.SortOrder, s.IsRequired, Json(s.ConfigurationJson),
-            contents.TryGetValue(s.TemplateSectionId, out var content) ? Json(content.ContentJson) : null)).ToArray();
+            SectionContent(s, contents.GetValueOrDefault(s.TemplateSectionId)?.ContentJson))).ToArray();
         var participants = await (from link in db.Set<ActaParticipant>().AsNoTracking()
                                   join person in db.Set<Participant>() on link.ParticipantId equals person.ParticipantId
                                   where link.ActaId == id orderby link.ActaParticipantId
@@ -143,13 +142,23 @@ public sealed partial class ActaStore
                 await transaction.CommitAsync(ct);
                 return;
             }
-            catch (DbUpdateException ex) when (ex.InnerException is MySqlException { Number: 1062 } && attempt < 2)
-            { await transaction.RollbackAsync(CancellationToken.None); db.ChangeTracker.Clear(); }
-            catch (MySqlException ex) when (ex.Number is 1205 or 1213)
+            catch (Exception ex) when (MySqlConflicts.IsDuplicate(ex, MySqlConflicts.ParticipantEmail))
+            {
+                await transaction.RollbackAsync(CancellationToken.None); db.ChangeTracker.Clear();
+                if (attempt >= 2) throw new MeetingsRequestException(409, "El acta está siendo modificada; vuelva a intentar.");
+            }
+            catch (Exception ex) when (MySqlConflicts.IsLockConflict(ex))
             { await transaction.RollbackAsync(CancellationToken.None); db.ChangeTracker.Clear(); throw new MeetingsRequestException(409, "El acta está siendo modificada; vuelva a intentar."); }
             catch
             { await transaction.RollbackAsync(CancellationToken.None); db.ChangeTracker.Clear(); throw; }
         }
+    }
+    private static JsonElement? SectionContent(TemplateSection section, string? value)
+    {
+        var content = Json(value);
+        // Historical subtitles may lack a content row or contain SQL/JSON null. Reads never backfill them.
+        return section.ContentType == "SUBTITULO" && (content is null || content.Value.ValueKind == JsonValueKind.Null)
+            ? JsonSerializer.SerializeToElement(section.Title) : content;
     }
     private static JsonElement? Json(string? value) => value is null ? null : JsonSerializer.Deserialize<JsonElement>(value);
     private static MeetingsRequestException Missing() => MeetingsRequestException.NotFound("No se encontró el acta.");

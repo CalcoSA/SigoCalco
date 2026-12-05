@@ -55,7 +55,7 @@ Solo existe el rol activo `Administrador`. `Administrador Centro` no existe y no
 
 Los nueve permisos antiguos de plantillas se sustituyen por gestión GLOBAL/CENTRO según el alcance. Las tres concesiones anteriores de creación de actas no se transfieren a ACTAS_GESTION, que tiene un significado más amplio. Los permisos antiguos de lectura/edición y VIEW_ALL_SOLUTION_CENTERS también se retiran. No había FK, vistas, triggers ni rutinas que referenciaran la tabla de permisos. Las concesiones anteriores permanecen recuperables en el respaldo.
 
-Consecuencia deliberada: `Administrador` puede gestionar plantillas GLOBAL y las CENTRO de sus centros asignados, y leer plantillas de todos los centros; actualmente recibe 403 al crear actas porque ACTAS_GESTION está vacío. No se asignaron valores a los permisos 2, 4, 5 o 6.
+Regla vigente: gestión global solo habilita plantillas GLOBAL. Leer o gestionar plantillas CENTRO requiere el permiso de centro correspondiente y pertenencia a ese centro, incluso para Administrador. Las asignaciones de permisos se consultan en cada operación; esta entrega no las modifica. El catálogo y los valores indicados arriba documentan la entrega histórica del 18/11/2026, no una consulta actual. Véase [CENTROS_TABLA_LISTA.md](CENTROS_TABLA_LISTA.md).
 
 ## 5. Endpoints
 
@@ -167,7 +167,7 @@ Content-Type: application/json
 }
 ```
 
-Respuesta 201: `result` incluye el nuevo ID, `versionNumber:2`, fecha, creador y secciones con sus IDs. El número se asigna bajo bloqueo de la fila padre y transacción; no se modifica la versión 1 ni las actas que la usan. No se inventan formatos para TEXTO, LISTA, TABLA o PARTICIPANTES: siguen admitiendo solo configuración/contenido nulos y sección no obligatoria hasta definir sus contratos.
+Respuesta 201: `result` incluye el nuevo ID, `versionNumber:2`, fecha, creador y secciones con sus IDs. El número se asigna bajo bloqueo de la fila padre y transacción; no se modifica la versión 1 ni las actas que la usan. TEXTO y SUBTITULO conservan sus contratos documentados. TABLA y LISTA ya admiten configuración y contenido según [CENTROS_TABLA_LISTA.md](CENTROS_TABLA_LISTA.md); los marcadores históricos nulos se preservan. PARTICIPANTES mantiene su comportamiento previo.
 
 ## 8. Mis plantillas y diagramas
 
@@ -175,7 +175,7 @@ Respuesta 201: `result` incluye el nuevo ID, `versionNumber:2`, fecha, creador y
 
 | Permiso | Listado visible | Gestión |
 |---|---|---|
-| 1 | GLOBAL y CENTRO de todos los centros | Solo GLOBAL; CENTRO requiere además permiso 3 y pertenencia |
+| 1 | Solo GLOBAL | Solo GLOBAL; CENTRO requiere además permiso 3 y pertenencia |
 | 2 | GLOBAL | Ninguna |
 | 3 | CENTRO de los centros asignados al actor | Solo esos centros |
 | 4 | CENTRO de los centros asignados al actor | Ninguna |
@@ -190,7 +190,7 @@ Los diagramas quedan cubiertos: filtros GLOBAL/CENTRO y tipo, paginación, visib
 
 ## 9. Actas
 
-POST `/api/v1/actas` conserva DTO, participantes reutilizables, JSON, centro, transacción, reunión opcional e `Idempotency-Key` UUID. Requiere ACTAS_GESTION, incluso para Administrador. ACTAS_LECTURA nunca permite crear; ninguno implica acceso universal a actas privadas. No se modifican las tablas de compartición ni se introducen nuevas operaciones de lectura/edición de actas.
+POST `/api/v1/actas` conserva participantes reutilizables, JSON, transacción, reunión opcional e `Idempotency-Key` UUID. Fecha y centro ahora se obtienen automáticamente; ya no se aceptan en CreateActaDto. Véase [CENTROS_TABLA_LISTA.md](CENTROS_TABLA_LISTA.md). Requiere ACTAS_GESTION, incluso para Administrador. ACTAS_LECTURA nunca permite crear; ninguno implica acceso universal a actas privadas. No se modifican las tablas de compartición.
 
 La respuesta conserva `actaId`, `actaCode`, `meetingId`, `modality`, `integration` y añade `notifications`. Sin reunión, ambos campos son nulos y no hay registros de notificación. Presencial conserva `integration.provider:"RESERVATIONS"`, `state:"SIMULADO"`. Virtual devuelve `integration:null`: no se crea calendario ni enlace. Ejemplo del resultado de una reunión virtual en simulación:
 

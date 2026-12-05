@@ -81,7 +81,7 @@ public sealed class MyActasMySqlTests
             using var complete=await client.PostAsJsonAsync("/api/v1/templates/with-version",TemplateManagementTests.Request());
             Assert.Equal(HttpStatusCode.Created,complete.StatusCode);
             var template=(await complete.Content.ReadResultAsync<CreatedTemplateWithVersionDto>())!;
-            var input=new CreateActaDto(template.TemplateVersionId,"Acta de prueba",new(2026,11,20),"R01",
+            var input=new CreateActaDto(template.TemplateVersionId,"Acta de prueba",
                 [new(template.Sections.Single().TemplateSectionId,JsonSerializer.Deserialize<JsonElement>("""{"fecha":"2026-11-20","hora":"10:00","lugar":"Prueba"}"""))],
                 [new("Participante","test@example.invalid")],null);
             var acta=await MyActasTests.Create(client,input);
@@ -89,11 +89,11 @@ public sealed class MyActasMySqlTests
             var detail=(await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;
             var person=Assert.Single(detail.Participants).ParticipantId;
             using var attendance=await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}/participants/{person}/attendance",new {attended=true});Assert.Equal(HttpStatusCode.OK,attendance.StatusCode);
-            using var update=await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}",new UpdateActaDto("Editada",input.DocumentDate,input.Sections));Assert.Equal(HttpStatusCode.OK,update.StatusCode);
+            using var update=await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}",new UpdateActaDto("Editada",ActaApiTests.EditDate,input.Sections));Assert.Equal(HttpStatusCode.OK,update.StatusCode);
             var responses=await Task.WhenAll(client.PatchAsJsonAsync($"/api/v1/actas/{acta.ActaId}/status",new {status="PUBLICADA"}),client.PatchAsJsonAsync($"/api/v1/actas/{acta.ActaId}/status",new {status="ANULADA"}));
             Assert.All(responses,r=>Assert.True(r.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict));foreach(var r in responses)r.Dispose();
             detail=(await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;Assert.Equal("ANULADA",detail.Acta.Status);Assert.True(detail.Participants.Single().Attended);
-            await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}",new UpdateActaDto("No guardar",input.DocumentDate,input.Sections)),HttpStatusCode.Conflict);
+            await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}",new UpdateActaDto("No guardar",ActaApiTests.EditDate,input.Sections)),HttpStatusCode.Conflict);
             foreach(var meeting in new[]{ActaApiTests.Meeting("VIRTUAL"),ActaApiTests.Meeting("PRESENCIAL") with {ReserveRoom=false,ExternalRoomId=null},ActaApiTests.Meeting("PRESENCIAL") with {ReserveRoom=true}})
             {
                 var result=await MyActasTests.Create(client,input with {Meeting=meeting});

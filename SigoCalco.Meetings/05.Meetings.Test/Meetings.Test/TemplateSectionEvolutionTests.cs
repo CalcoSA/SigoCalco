@@ -47,32 +47,35 @@ public sealed class TemplateSectionEvolutionTests
         var listing = (await client.GetResultAsync<PagedTemplatesDto>("/api/v1/templates"))!;
         Assert.Equal("EDITABLE", listing.Items.Single(t => t.TemplateId == template.TemplateId).Versions[0].Sections[2].ConfigurationJson!.Value.GetProperty("mode").GetString());
 
-        var input = new CreateActaDto(template.TemplateVersionId, "Acta con texto", new(2026, 11, 25), "R01", [], [], null);
+        var input = new CreateActaDto(template.TemplateVersionId, "Acta con texto", [], [], null);
         var acta = await MyActasTests.Create(client, input);
         var detail = (await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;
         Assert.Equal(FixedText, detail.Sections[0].ContentJson!.Value.GetString());
-        Assert.Null(detail.Sections[1].ContentJson); Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].Title);
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].ContentJson!.Value.GetString());
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", detail.Sections[1].Title);
         Assert.Equal("Borrador inicial", detail.Sections[2].ContentJson!.Value.GetString());
         // An API client cannot override FIXED on either create or update, including non-string payloads.
         foreach (var forged in new[] { Json("\"Texto alterado\""), Json("{\"mode\":\"EDITABLE\",\"text\":\"Alterado\"}") })
         {
             var sections = new ActaSectionInput[] { new(fixedId, forged), new(editableId, Json("\"No guardar\"")) };
             await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = sections }), HttpStatusCode.BadRequest);
-            await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", input.DocumentDate, sections)), HttpStatusCode.BadRequest);
+            await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", ActaApiTests.EditDate, sections)), HttpStatusCode.BadRequest);
         }
-        using var updated = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", input.DocumentDate,
-            [new(fixedId, JsonSerializer.SerializeToElement(FixedText)), new(subtitleId, null), new(editableId, Json("\"Escrito por el usuario\""))]));
+        using var updated = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", ActaApiTests.EditDate,
+            [new(fixedId, JsonSerializer.SerializeToElement(FixedText)), new(subtitleId, Json("\"Subtítulo del acta\"")), new(editableId, Json("\"Escrito por el usuario\""))]));
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Equal("Escrito por el usuario", (await updated.Content.ReadResultAsync<ActaDetailDto>())!.Sections[2].ContentJson!.Value.GetString());
+        var updatedDetail = (await updated.Content.ReadResultAsync<ActaDetailDto>())!;
+        Assert.Equal("Escrito por el usuario", updatedDetail.Sections[2].ContentJson!.Value.GetString());
+        Assert.Equal("Subtítulo del acta", updatedDetail.Sections[1].ContentJson!.Value.GetString());
         // Null cannot erase FIXED; it can be omitted by the frontend entirely.
-        using var nullFixed = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", input.DocumentDate,
+        using var nullFixed = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", ActaApiTests.EditDate,
             [new(fixedId, null), new(editableId, Json("\"\""))]));
         Assert.Equal(HttpStatusCode.OK, nullFixed.StatusCode);
         var cleared = (await nullFixed.Content.ReadResultAsync<ActaDetailDto>())!;
         Assert.Equal(FixedText, cleared.Sections[0].ContentJson!.Value.GetString()); Assert.Equal("", cleared.Sections[2].ContentJson!.Value.GetString());
-        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", input.DocumentDate,
-            [new(subtitleId, Json("\"Captura no permitida\""))])), HttpStatusCode.BadRequest);
-        await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = [new(subtitleId, Json("\"No\""))] }), HttpStatusCode.BadRequest);
+        await ActaApiTests.AssertFailure(await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("No guardar", ActaApiTests.EditDate,
+            [new(subtitleId, Json("{}"))])), HttpStatusCode.BadRequest);
+        await ActaApiTests.AssertFailure(await ActaApiTests.SendAsync(client, input with { Sections = [new(subtitleId, Json("\" \""))] }), HttpStatusCode.BadRequest);
 
         var nextSections = Request().Sections!.Select(s => s.SortOrder == 1
             ? s with { ConfigurationJson = Json("""{"mode":"FIXED","defaultText":"Texto de la versión nueva"}""") } : s).ToArray();
@@ -85,8 +88,9 @@ public sealed class TemplateSectionEvolutionTests
         var original = (await client.GetResultAsync<ActaDetailDto>($"/api/v1/actas/{acta.ActaId}"))!;
         Assert.Equal(template.TemplateVersionId, original.TemplateVersionId); Assert.Equal(FixedText, original.Sections[0].ContentJson!.Value.GetString());
         using var check = services.CreateScope(); var persisted = check.ServiceProvider.GetRequiredService<MeetingsDbContext>();
-        Assert.Equal(2, await persisted.Set<ActaSection>().CountAsync(s => s.ActaId == acta.ActaId));
-        Assert.False(await persisted.Set<ActaSection>().AnyAsync(s => s.ActaId == acta.ActaId && s.TemplateSectionId == subtitleId));
+        Assert.Equal(3, await persisted.Set<ActaSection>().CountAsync(s => s.ActaId == acta.ActaId));
+        var subtitle = await persisted.Set<ActaSection>().SingleAsync(s => s.ActaId == acta.ActaId && s.TemplateSectionId == subtitleId);
+        Assert.Equal("DESARROLLO DE LA REUNIÓN", Json(subtitle.ContentJson!).GetString());
         Assert.Equal(1, await persisted.Set<Acta>().CountAsync(a => a.TemplateVersionId == template.TemplateVersionId));
     }
 
@@ -108,9 +112,9 @@ public sealed class TemplateSectionEvolutionTests
         { Sections = [new("Texto histórico", "TEXTO", 1, false, Json(configuration))] });
         var template = (await response.Content.ReadResultAsync<CreatedTemplateWithVersionDto>())!;
         var sectionId = template.Sections[0].TemplateSectionId;
-        var input = new CreateActaDto(template.TemplateVersionId, "Acta histórica", new(2026,11,25), "R01", [new(sectionId, Json("\"Libre\""))], [], null);
+        var input = new CreateActaDto(template.TemplateVersionId, "Acta histórica", [new(sectionId, Json("\"Libre\""))], [], null);
         var acta = await MyActasTests.Create(client, input);
-        using var edit = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", input.DocumentDate, [new(sectionId, Json("\"Cambiado\""))]));
+        using var edit = await client.PutAsJsonAsync($"/api/v1/actas/{acta.ActaId}", new UpdateActaDto("Editada", ActaApiTests.EditDate, [new(sectionId, Json("\"Cambiado\""))]));
         Assert.Equal(HttpStatusCode.OK, edit.StatusCode);
         Assert.Equal("Cambiado", (await edit.Content.ReadResultAsync<ActaDetailDto>())!.Sections.Single().ContentJson!.Value.GetString());
         var version = (await client.GetResultAsync<TemplateVersionDetailDto>($"/api/v1/template-versions/{template.TemplateVersionId}"))!;
