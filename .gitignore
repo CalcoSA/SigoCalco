@@ -5,6 +5,12 @@
 
 # dotenv files
 .env
+.env.*
+!.env.example
+
+# ASP.NET Core configuration files
+# Ignore all appsettings files in all microservices
+*appsettings*.json*
 
 # User-specific files
 *.rsuser
