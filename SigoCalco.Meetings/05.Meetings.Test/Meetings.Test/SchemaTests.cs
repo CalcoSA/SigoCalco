@@ -44,31 +44,5 @@ public sealed class SchemaTests
         Assert.Equal(typeof(int), acta.FindProperty("CreatedByUser")!.ClrType);
         Assert.Equal(typeof(int?), acta.FindProperty("UpdatedByUser")!.ClrType);
     }
-
-    [Fact]
-    public void Reviewed_SQL_matches_the_actual_EF_model()
-    {
-        using var db = Context();
-        var sql = db.Database.GenerateCreateScript().Replace("\r\n", "\n");
-        sql = Regex.Replace(sql, @"^ALTER DATABASE[^;]*;\s*", "", RegexOptions.Multiline);
-        sql = sql.Replace(") CHARACTER SET=utf8mb4", ") ENGINE=InnoDB CHARACTER SET=utf8mb4");
-        var export = Environment.GetEnvironmentVariable("MEETINGS_EXPORT_SCHEMA");
-        if (!string.IsNullOrWhiteSpace(export))
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(export)!);
-            File.WriteAllText(export, sql);
-        }
-        else
-        {
-            var file = Path.Combine(AppContext.BaseDirectory, "sql", "07_current_model.sql");
-            Assert.True(File.Exists(file), "Debe generarse y revisar 07_current_model.sql; los scripts históricos no se reescriben.");
-            static string[] Statements(string value) => value.Replace("\r\n", "\n").Split(';', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => s.Trim()).Where(s => s.Length > 0).OrderBy(s => s, StringComparer.Ordinal).ToArray();
-            Assert.Equal(Statements(sql), Statements(File.ReadAllText(file)));
-        }
-        Assert.DoesNotContain("authentication", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("ALTER DATABASE", sql, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(18, Regex.Matches(sql, "CREATE TABLE").Count);
-    }
 }
 

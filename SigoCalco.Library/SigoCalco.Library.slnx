@@ -14,4 +14,7 @@
   <Folder Name="/05.Library.Test/">
     <Project Path="Library.Test/Library.Test.csproj" />
   </Folder>
+  <Folder Name="/Elementos de la solución/">
+    <File Path="Dockerfile" />
+  </Folder>
 </Solution>
