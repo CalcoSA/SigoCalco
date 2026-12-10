@@ -486,3 +486,21 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Google Cloud authentication
+gha-creds-*.json
+service-account*.json
+gcp-credentials*.json
+
+# SSH private keys
+.ssh/
+id_rsa
+id_ed25519
+id_ed25519_*
+*.key
+
+# Private certificates
+*.p12
+
+# Environment configuration
+*.env

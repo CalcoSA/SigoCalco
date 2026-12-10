@@ -1,0 +1,144 @@
+name: Deploy QA
+
+on:
+  push:
+    branches: [qa]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: sigocalco-qa
+  cancel-in-progress: false
+
+jobs:
+  deploy-qa:
+    if: github.ref == 'refs/heads/qa'
+    runs-on: ubuntu-latest
+    environment: qa
+
+    env:
+      ASPNETCORE_ENVIRONMENT: Development
+      DOTNET_ENVIRONMENT: Development
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build and test
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          for solution in \
+            "SigoCalco.Authentication/SigoCalco.Authentication.sln" \
+            "SigoCalco.Library/SigoCalco.Library.slnx" \
+            "SigoCalco.Meetings/SigoCalco.Meetings.sln"
+          do
+            dotnet build "$solution" -c Release
+            dotnet test "$solution" -c Release --no-build
+          done
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: calco-sa-508817
+          workload_identity_provider: projects/535758237367/locations/global/workloadIdentityPools/sigocalco-gh/providers/github
+          service_account: sa-calco-administrative@calco-sa-508817.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Configure deployment SSH key
+        shell: bash
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_HOST_KEY: ${{ secrets.VM_HOST_KEY }}
+        run: |
+          set -Eeuo pipefail
+
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+
+          printf '%s\n' "$VM_SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+
+          printf '%s\n' "$VM_HOST_KEY" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+          cat > "$HOME/.ssh/config" <<'CONFIG'
+          Host sigocalco-vm
+            HostName 127.0.0.1
+            User calco-sa
+            Port 2222
+            IdentityFile ~/.ssh/id_ed25519
+            IdentitiesOnly yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+          CONFIG
+
+          chmod 600 "$HOME/.ssh/config"
+
+      - name: Sync and deploy via IAP and SSH
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          gcloud compute start-iap-tunnel calco-administrative 22 \
+            --project=calco-sa-508817 \
+            --zone=us-central1-a \
+            --local-host-port=localhost:2222 \
+            > "$RUNNER_TEMP/iap.log" 2>&1 < /dev/null &
+
+          tunnel_pid=$!
+          trap 'kill "$tunnel_pid" 2>/dev/null || true' EXIT
+
+          for i in {1..30}; do
+            if nc -z 127.0.0.1 2222; then break; fi
+            sleep 2
+          done
+
+          if ! nc -z 127.0.0.1 2222; then
+            cat "$RUNNER_TEMP/iap.log"
+            exit 1
+          fi
+
+          ssh -T sigocalco-vm 'mkdir -p /opt/apps/sigocalco/qa'
+
+          rsync -az --delete \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='**/bin/' \
+            --exclude='**/obj/' \
+            --exclude='.vs/' \
+            --exclude='appsettings*.json*' \
+            --exclude='.env*' \
+            --exclude='gha-creds-*.json' \
+            ./ sigocalco-vm:/opt/apps/sigocalco/qa/
+
+          ssh -T sigocalco-vm 'bash -se' <<'REMOTE'
+          set -Eeuo pipefail
+
+          cd /opt/apps/sigocalco/qa
+
+          docker compose -f docker-compose.qa.yml config --quiet
+
+          docker compose -f docker-compose.qa.yml up -d --build --remove-orphans
+
+          sleep 15
+
+          docker compose -f docker-compose.qa.yml ps
+
+          for svc in auth library meetings; do
+            docker compose -f docker-compose.qa.yml ps --status running --services | grep -qx "$svc"
+          done
+          REMOTE

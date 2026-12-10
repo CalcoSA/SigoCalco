@@ -1,0 +1,78 @@
+name: sigocalco-qa
+
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: SigoCalco.Authentication/Dockerfile
+    image: sigocalco/authentication:qa
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "QA"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-qa-auth-config"
+    ports:
+      - "127.0.0.1:5101:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - qa_internal
+
+  library:
+    build:
+      context: .
+      dockerfile: SigoCalco.Library/Dockerfile
+    image: sigocalco/library:qa
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "QA"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-qa-library-config"
+    ports:
+      - "127.0.0.1:5102:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - qa_internal
+
+  meetings:
+    build:
+      context: .
+      dockerfile: SigoCalco.Meetings/Dockerfile
+    image: sigocalco/meetings:qa
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "QA"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-qa-meetings-config"
+    ports:
+      - "127.0.0.1:5103:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - qa_internal
+
+networks:
+  qa_internal:
+    driver: bridge
