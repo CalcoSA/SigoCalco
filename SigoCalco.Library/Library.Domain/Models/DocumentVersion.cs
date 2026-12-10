@@ -11,7 +11,11 @@
         public string content_type { get; set; } = null!;
         public uint file_size { get; set; }
         public int created_by { get; set; }
+        public string? created_by_name { get; set; }
         public DateTime created_at { get; set; }
+        public int? deleted_by { get; set; }
+        public string? deleted_by_name { get; set; }
+        public DateTime? deleted_at { get; set; }
         public virtual Document document { get; set; } = null!;
     }
 }

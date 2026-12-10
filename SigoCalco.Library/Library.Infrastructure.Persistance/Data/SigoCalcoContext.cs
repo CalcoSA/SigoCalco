@@ -16,6 +16,7 @@ namespace Library.Infrastructure.Persistance.Data
         public virtual DbSet<Log> logs { get; set; }
         public virtual DbSet<Permission> permissions { get; set; }
         public virtual DbSet<RolePermission> rolePermissions { get; set; }
+        public virtual DbSet<Trash> trash { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

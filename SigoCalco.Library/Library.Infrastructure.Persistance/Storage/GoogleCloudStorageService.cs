@@ -29,10 +29,13 @@ namespace Library.Infrastructure.Persistance.Storage
         }
 
         /// <summary>
-        /// Método que permite cargar el archivo físico de una
-        /// versión de documento en Google Cloud Storage.
+        /// Método que permite almacenar el archivo físico de una versión de documento en Google Cloud Storage.
         /// </summary>
-        /// <returns>Type: string - Identificador del objeto almacenado.</returns>
+        /// <param name="versionUuid">Type: Guid - Identificador único de la versión del documento</param>
+        /// <param name="content">Type: Stream - Contenido del archivo a almacenar</param>
+        /// <param name="contentType">Type: string - Tipo MIME del archivo</param>
+        /// <param name="cancellationToken">Type: CancellationToken - Token para cancelar la operación</param>
+        /// <returns>Type: string - Identificador del objeto almacenado</returns>
         public async Task<string> Upload(Guid versionUuid, Stream content, string contentType, CancellationToken cancellationToken = default)
         {
             if (versionUuid == Guid.Empty)
@@ -66,9 +69,12 @@ namespace Library.Infrastructure.Persistance.Storage
         }
 
         /// <summary>
-        /// Método que permite recuperar un archivo almacenado
-        /// en Google Cloud Storage.
+        /// Método que permite recuperar el archivo físico almacenado en Google Cloud Storage.
         /// </summary>
+        /// <param name="objectKey">Type: string - Identificador del objeto almacenado</param>
+        /// <param name="destination">Type: Stream - Flujo de destino donde se copiará el archivo recuperado</param>
+        /// <param name="cancellationToken">Type: CancellationToken - Token para cancelar la operación</param>
+        /// <returns>Type: void - Resultado de la ejecución del proceso de descarga</returns>
         public async Task Download(string objectKey, Stream destination, CancellationToken cancellationToken = default)
         {
             ValidateObjectKey(objectKey);
@@ -85,8 +91,11 @@ namespace Library.Infrastructure.Persistance.Storage
         }
 
         /// <summary>
-        /// Método que permite eliminar un objeto del bucket.
+        /// Método que permite eliminar un archivo almacenado en Google Cloud Storage.
         /// </summary>
+        /// <param name="objectKey">Type: string - Identificador del objeto almacenado</param>
+        /// <param name="cancellationToken">Type: CancellationToken - Token para cancelar la operación</param>
+        /// <returns>Type: void - Resultado de la ejecución del proceso de eliminación</returns>
         public async Task Delete(string objectKey, CancellationToken cancellationToken = default)
         {
             ValidateObjectKey(objectKey);
@@ -101,9 +110,10 @@ namespace Library.Infrastructure.Persistance.Storage
         }
 
         /// <summary>
-        /// Valida que el objeto pertenezca al almacenamiento
-        /// correspondiente al ambiente de Library.
+        /// Método que valida que el identificador del objeto corresponda a un documento perteneciente al almacenamiento configurado para Library.
         /// </summary>
+        /// <param name="objectKey">Type: string - Identificador del objeto a validar</param>
+        /// <returns>Type: void - Resultado de la ejecución del proceso de validación</returns>
         private void ValidateObjectKey(string objectKey)
         {
             var expectedPrefix = $"{_prefix}/documents/";

@@ -26,14 +26,23 @@ namespace Library.Infrastructure.Persistance.Data.Configurations
             entity.Property(e => e.document_name)
                 .HasMaxLength(255);
 
+            entity.Property(e => e.created_by_name)
+                .HasMaxLength(250);
+
             entity.Property(e => e.created_at)
                 .HasPrecision(6)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
 
-            entity.Property(e => e.deleted_at)
-                .HasPrecision(6);
+            entity.Property(e => e.updated_by_name)
+                .HasMaxLength(250);
 
             entity.Property(e => e.updated_at)
+                .HasPrecision(6);
+
+            entity.Property(e => e.deleted_by_name)
+                .HasMaxLength(250);
+
+            entity.Property(e => e.deleted_at)
                 .HasPrecision(6);
 
             entity.HasOne(d => d.folder).WithMany(p => p.documents)

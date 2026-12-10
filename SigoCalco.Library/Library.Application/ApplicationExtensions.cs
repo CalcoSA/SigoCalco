@@ -13,8 +13,14 @@ namespace Library.Application
         {
             services.AddScoped<IPermissionApplication, PermissionApplication>();
             services.AddScoped<IFolderApplication, FolderApplication>();
+            services.AddScoped<IDocumentApplication, DocumentApplication>();
+            services.AddScoped<ITrashApplication, TrashApplication>();
+            services.AddScoped<ILogApplication, LogApplication>();
 
             services.AddScoped<IValidator<CreateFolderDto>, CreateFolderDtoValidator>();
+            services.AddScoped<IValidator<UpdateFolderDto>, UpdateFolderDtoValidator>();
+            services.AddScoped<IValidator<MoveFolderDto>, MoveFolderDtoValidator>();
+            services.AddScoped<IValidator<CreateDocumentDto>, CreateDocumentDtoValidator>();
 
             return services;
         }

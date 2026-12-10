@@ -11,6 +11,7 @@
         public int? updated_by { get; set; }
         public DateTime? updated_at { get; set; }
         public int? deleted_by { get; set; }
+        public string? deleted_by_name { get; set; }
         public DateTime? deleted_at { get; set; }
         public virtual ICollection<Folder> Inverseparent_folder { get; set; } = new List<Folder>();
         public virtual Folder? parent_folder { get; set; }

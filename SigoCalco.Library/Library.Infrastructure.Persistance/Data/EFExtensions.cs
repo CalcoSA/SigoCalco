@@ -33,6 +33,9 @@ namespace Library.Infrastructure.Persistance.Data
             services.AddScoped<IPermissionRepository, PermissionRepository>();
             services.AddScoped<IFolderRepository, FolderRepository>();
             services.AddScoped<IRolePermissionRepository, RolePermissionRepository>();
+            services.AddScoped<IDocumentRepository, DocumentRepository>();
+            services.AddScoped<ITrashRepository, TrashRepository>();
+            services.AddScoped<ILogRepository, LogRepository>();
 
             return services;
         }

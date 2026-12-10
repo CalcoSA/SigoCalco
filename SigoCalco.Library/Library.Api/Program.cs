@@ -3,6 +3,7 @@ using Library.Infrastructure.Persistance.Storage;
 using Library.Infrastructure.Persistance.Data;
 using Microsoft.IdentityModel.Tokens;
 using Library.Application;
+using Library.Api.Workers;
 using Microsoft.OpenApi;
 using System.Text;
 
@@ -19,6 +20,8 @@ builder.Services.AddStorage(builder.Configuration);
 builder.Services.AddApplication();
 
 builder.Services.AddEndpointsApiExplorer();
+
+builder.Services.AddHostedService<TrashPurgeWorker>();
 
 builder.Services.AddSwaggerGen(options =>
 {
