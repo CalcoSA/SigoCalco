@@ -31,10 +31,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../../04.Authentication.Infrastructure/Authentication.Infrastructure.Persistence/Data/Scripts/CreateSigoCalcoAuthentication.sql" Link="CreateSigoCalcoAuthentication.sql" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

@@ -18,6 +18,8 @@ namespace Library.Infrastructure.Persistance.Data.Configurations
 
             entity.HasIndex(e => e.deleted_at, "idx_library_folder_deleted_at");
 
+            entity.Property(e => e.deleted_by_name).HasMaxLength(250);
+
             entity.HasIndex(e => e.folder_name, "idx_library_folder_name");
 
             entity.HasIndex(e => new { e.parent_folder_id, e.folder_name }, "uk_library_folder_parent_name").IsUnique();

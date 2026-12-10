@@ -22,6 +22,8 @@ namespace Library.Infrastructure.Persistance.Data.Configurations
 
             entity.HasIndex(e => e.created_by, "idx_library_dv_created_by");
 
+            entity.HasIndex(e => e.deleted_at, "idx_library_dv_deleted_at");
+
             entity.Property(e => e.document_version_uuid)
                 .HasColumnType("char(36)");
 
@@ -41,9 +43,18 @@ namespace Library.Infrastructure.Persistance.Data.Configurations
             entity.Property(e => e.file_size)
                 .HasColumnType("int unsigned");
 
+            entity.Property(e => e.created_by_name)
+                .HasMaxLength(250);
+
             entity.Property(e => e.created_at)
                 .HasPrecision(6)
                 .HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
+
+            entity.Property(e => e.deleted_by_name)
+                .HasMaxLength(250);
+
+            entity.Property(e => e.deleted_at)
+                .HasPrecision(6);
 
             entity.HasOne(d => d.document).WithMany(p => p.documentVersions)
                 .HasForeignKey(d => d.document_id)
