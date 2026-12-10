@@ -23,4 +23,4 @@ COPY --from=build /out/ .
 
 USER $APP_UID
 
-ENTRYPOINT ["dotnet", "Authentication.Api.dll"]
+ENTRYPOINT ["dotnet", "SigoCalco.Authentication.Api.dll"]
