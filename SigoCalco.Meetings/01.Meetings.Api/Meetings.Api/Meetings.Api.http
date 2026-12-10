@@ -1,6 +1,668 @@
-@Meetings.Api_HostAddress = http://localhost:5085
+@baseUrl = https://localhost:7298
+@token = REEMPLAZAR_POR_JWT_VALIDO_DE_AUTHENTICATION
+@templateId = 1
+@templateVersionId = 1
+@templateSectionId = 1
+@actaTypeId = 1
+@solutionCenterCode = REEMPLAZAR_POR_CENTRO_ASIGNADO
+@permissionKey = ACTAS_GESTION
+@actaId = 1
+@participantId = 1
+@textTemplateId = 1
+@textTemplateVersionId = 1
+@fixedTextSectionId = 1
+@subtitleSectionId = 2
+@editableTextSectionId = 3
+@textActaId = 1
+@collectionTemplateId = 1
+@collectionVersionId = 1
+@tableSectionId = 1
+@listSectionId = 2
+@collectionActaId = 1
+@foreignTemplateVersionId = 1
 
-GET {{Meetings.Api_HostAddress}}/weatherforecast/
-Accept: application/json
+### CORS: preflight de React, sin JWT ni body. Esperado 204 y Allow-Origin http://localhost:5173.
+# Usar la URL HTTPS directa: los preflight no deben depender de una redirección HTTP -> HTTPS.
+OPTIONS {{baseUrl}}/api/v1/actas
+Origin: http://localhost:5173
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization,content-type,idempotency-key
 
-###
+### CORS con JWT: respuesta normal con Access-Control-Allow-Origin; sin Allow-Credentials.
+GET {{baseUrl}}/api/v1/acta-types
+Origin: http://localhost:5173
+Authorization: Bearer {{token}}
+
+### CORS sin JWT: 401 con el formato estándar y Allow-Origin para que React pueda leer el error.
+GET {{baseUrl}}/api/v1/acta-types
+Origin: http://localhost:5173
+
+### Origen no autorizado de prueba: OPTIONS 204, sin encabezados Access-Control-Allow-*.
+OPTIONS {{baseUrl}}/api/v1/actas
+Origin: https://not-allowed.invalid
+Access-Control-Request-Method: POST
+Access-Control-Request-Headers: authorization,content-type,idempotency-key
+
+# Usar exclusivamente con Smtp:Enabled=false e Integrations:Reservations:Mode=Simulated.
+# Sustituir IDs por los devueltos por la API. Tipos actuales: 1 REUNION y 3 ADMINISTRATIVA.
+# Permisos: PLANTILLAS_GLOBALES_GESTION / PLANTILLAS_GLOBALES_LECTURA,
+# PLANTILLAS_CENTRO_GESTION / PLANTILLAS_CENTRO_LECTURA, ACTAS_GESTION / ACTAS_LECTURA.
+# Actualmente solo los permisos 1 y 3 contienen Administrador; ACTAS_GESTION está vacío (403).
+# 401 sin JWT: {"isSuccess":false,"message":"Se requiere un JWT válido y vigente.","result":null}
+# 403 con JWT sin permiso: {"isSuccess":false,"message":"<motivo de autorización>","result":null}
+# Ningún ejemplo contiene tokens reales. No ejecutar envíos reales con estos destinatarios.
+
+### Consultar permisos: únicamente Administrador validado contra Authentication. 200; sin body.
+# GET: result es un arreglo de {permissionId,permissionKey,roles}; un valor vacío/NULL produce roles: [].
+# Sin JWT válido: 401. Usuario sin rol real Administrador: 403, incluso para GET.
+GET {{baseUrl}}/api/v1/permissions
+Authorization: Bearer {{token}}
+
+### Agregar un rol existente. 200; conserva roles anteriores. Repetido: 409.
+# Ejecutar manualmente este POST cambia la asignación del permiso indicado.
+# Las pruebas automatizadas de esta entrega NO ejecutan escrituras de permisos en bdcalco_sigocalco.
+# Ejemplo 200: {"isSuccess":true,"message":"Rol agregado correctamente.",
+# "result":{"permissionId":36,"permissionKey":"ACTAS_GESTION","roles":["Administrador"]}}
+POST {{baseUrl}}/api/v1/permissions/{{permissionKey}}/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roleName":"Administrador"}
+
+### Reemplazar la lista completa de roles. 200; conserva ID y clave. Solo Administrador.
+# Para varios roles: {"roles":["Administrador","OTRO_ROL_EXISTENTE"]}; todos deben existir y estar activos.
+# Actualmente el catálogo real solo contiene Administrador. No utilizar nombres ficticios como concesiones.
+# PUT simultáneos se serializan; la última sustitución confirmada es la lista vigente.
+# Ejemplo 200: {"isSuccess":true,"message":"Roles actualizados correctamente.",
+# "result":{"permissionId":36,"permissionKey":"ACTAS_GESTION","roles":["Administrador"]}}
+PUT {{baseUrl}}/api/v1/permissions/{{permissionKey}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roles":["Administrador"]}
+
+### Vaciar un permiso: 200 con roles: []. No cambia la política administrativa.
+PUT {{baseUrl}}/api/v1/permissions/{{permissionKey}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roles":[]}
+
+### Error de rol inexistente: 400 y ninguna escritura parcial
+# {"isSuccess":false,"message":"Uno de los roles no existe, está inactivo o es ambiguo en Authentication.","result":null}
+POST {{baseUrl}}/api/v1/permissions/{{permissionKey}}/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roleName":"ROL_INEXISTENTE_DE_EJEMPLO"}
+
+### Error de duplicados en la lista completa: 400; la comparación ignora espacios externos y mayúsculas
+PUT {{baseUrl}}/api/v1/permissions/{{permissionKey}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roles":["Administrador"," ADMINISTRADOR "]}
+
+### Error de permiso inexistente: 404. No crea una séptima clave.
+POST {{baseUrl}}/api/v1/permissions/PERMISO_INEXISTENTE/roles
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"roleName":"Administrador"}
+
+### Catálogo: 200. Datos en result; isSuccess y message en todas las respuestas.
+GET {{baseUrl}}/api/v1/acta-types
+Authorization: Bearer {{token}}
+
+### Crear plantilla sin versión (compatibilidad): 201. result.templateId
+POST {{baseUrl}}/api/v1/templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actaTypeId": {{actaTypeId}},
+  "name": "Acta general",
+  "scope": "GLOBAL",
+  "solutionCenterCode": null
+}
+
+### Crear plantilla + versión 1 + secciones en una transacción: 201
+# GLOBAL requiere PLANTILLAS_GLOBALES_GESTION.
+# CENTRO requiere PLANTILLAS_CENTRO_GESTION y pertenencia al centro indicado.
+# Respuesta: {"isSuccess":true,"message":"Plantilla y primera versión creadas correctamente.",
+# "result":{"templateId":20,"templateVersionId":30,"versionNumber":1,"sections":[...]}}
+POST {{baseUrl}}/api/v1/templates/with-version
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actaTypeId": {{actaTypeId}},
+  "name": "Acta general completa",
+  "scope": "GLOBAL",
+  "solutionCenterCode": null,
+  "sections": [{
+    "title": "Información general",
+    "contentType": "FORMULARIO",
+    "sortOrder": 1,
+    "isRequired": true,
+    "configurationJson": {
+      "fields": [
+        {"key":"fecha","label":"Fecha","type":"date","required":true},
+        {"key":"hora","label":"Hora","type":"time","required":true},
+        {"key":"lugar","label":"Lugar","type":"text","required":true}
+      ]
+    }
+  }]
+}
+
+### TEXTO FIXED/EDITABLE y SUBTITULO: 201. Requiere migración 08 aprobada/aplicada previamente.
+# Copiar IDs de result a textTemplateId, textTemplateVersionId y los tres IDs de sección al inicio del archivo.
+# SUBTITULO usa title como valor predeterminado; mantiene isRequired=false/configurationJson=null.
+# Su texto particular se edita en contentJson del acta. Este ajuste no necesita otra migración.
+# Repetir el nombre (también con distinto tipo, ámbito o centro autorizado) devuelve 409.
+POST {{baseUrl}}/api/v1/templates/with-version
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actaTypeId": {{actaTypeId}},
+  "name": "Acta de ejemplo con textos",
+  "scope": "GLOBAL",
+  "solutionCenterCode": null,
+  "sections": [
+    {
+      "title": "Introducción",
+      "contentType": "TEXTO",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": {"mode":"FIXED","defaultText":"En CALCO S.A. se deja constancia de los siguientes hechos."}
+    },
+    {
+      "title": "DESARROLLO DE LA REUNIÓN",
+      "contentType": "SUBTITULO",
+      "sortOrder": 2,
+      "isRequired": false,
+      "configurationJson": null
+    },
+    {
+      "title": "Observaciones",
+      "contentType": "TEXTO",
+      "sortOrder": 3,
+      "isRequired": false,
+      "configurationJson": {"mode":"EDITABLE","defaultText":"Borrador inicial"}
+    }
+  ]
+}
+
+### Nombre equivalente al anterior: 409, sin registros parciales
+# {"isSuccess":false,"message":"Ya existe una plantilla con ese nombre, independientemente de su ámbito o centro.","result":null}
+# La misma regla se aplica a POST /templates/with-version y PUT /templates/{templateId}.
+POST {{baseUrl}}/api/v1/templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"actaTypeId":{{actaTypeId}},"name":"  ACTA DE EJEMPLO CON TEXTOS  ","scope":"GLOBAL","solutionCenterCode":null}
+
+### Inspeccionar configuración y orden de TEXTO/SUBTITULO: 200
+GET {{baseUrl}}/api/v1/template-versions/{{textTemplateVersionId}}
+Authorization: Bearer {{token}}
+
+### Crear acta con TEXTO y SUBTITULO personalizado: 201; usar un UUID nuevo para cada nueva operación
+# Requiere ACTAS_GESTION y centro asignado. No cambia permisos automáticamente.
+# FIXED se incorpora en el servidor aunque se omita; SUBTITULO omitido/null guarda title de su versión.
+# contentJson es un string JSON. participants=[] no genera destinatarios de notificaciones.
+# Para comprobar todos los valores predeterminados, enviar sections: [] con un Idempotency-Key nuevo.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 55555555-5555-4555-8555-555555555555
+
+{
+  "templateVersionId": {{textTemplateVersionId}},
+  "title": "Seguimiento con textos",
+  "sections": [
+    {"templateSectionId":{{subtitleSectionId}},"contentJson":"Seguimiento del equipo de Tecnología"},
+    {"templateSectionId":{{editableTextSectionId}},"contentJson":"Acuerdos registrados durante la reunión."}
+  ],
+  "participants": [],
+  "meeting": null
+}
+
+### Editar TEXTO EDITABLE y SUBTITULO: 200. Solo borrador propio; incluir todo contenido editable a conservar
+# FIXED omitido/null mantiene el texto original; EDITABLE null usa defaultText y "" vacía una sección opcional.
+# SUBTITULO omitido/null usa title original. "", espacios, objetos, arreglos, números o booleanos devuelven 400.
+# Sin ACTAS_GESTION: 403; usuario ajeno con gestión: 404; PUBLICADA/ANULADA: 409; sin JWT: 401.
+PUT {{baseUrl}}/api/v1/actas/{{textActaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Seguimiento con textos actualizado",
+  "documentDate": "2026-11-25",
+  "sections": [
+    {"templateSectionId":{{subtitleSectionId}},"contentJson":"Seguimiento actualizado del equipo de Tecnología"},
+    {"templateSectionId":{{editableTextSectionId}},"contentJson":"Observaciones actualizadas."}
+  ]
+}
+
+### Manipular FIXED: 400, sin guardar cambios. El mismo contenido también se rechaza en POST /actas.
+PUT {{baseUrl}}/api/v1/actas/{{textActaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Seguimiento con textos",
+  "documentDate": "2026-11-25",
+  "sections": [{"templateSectionId":{{fixedTextSectionId}},"contentJson":"Texto fijo manipulado"}]
+}
+
+### SUBTITULO inválido: 400, sin guardar cambios. También se rechaza en POST /actas.
+PUT {{baseUrl}}/api/v1/actas/{{textActaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Seguimiento con textos",
+  "documentDate": "2026-11-25",
+  "sections": [{"templateSectionId":{{subtitleSectionId}},"contentJson":{"text":"No se admite un objeto"}}]
+}
+
+### Nueva versión con TEXTO/SUBTITULO: 201; no cambia la versión ni el acta anteriores
+# La validación de nombre no bloquea una versión de la misma plantilla.
+# Cambiar mode por un valor distinto de FIXED/EDITABLE o defaultText por un número devuelve 400.
+POST {{baseUrl}}/api/v1/templates/{{textTemplateId}}/versions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sections": [
+    {"title":"Introducción","contentType":"TEXTO","sortOrder":1,"isRequired":true,"configurationJson":{"mode":"FIXED","defaultText":"Texto institucional de la segunda versión."}},
+    {"title":"DESARROLLO DE LA REUNIÓN","contentType":"SUBTITULO","sortOrder":2,"isRequired":false,"configurationJson":null},
+    {"title":"Observaciones","contentType":"TEXTO","sortOrder":3,"isRequired":false,"configurationJson":{"mode":"EDITABLE","defaultText":""}}
+  ]
+}
+
+### Consultar versiones de la plantilla de textos: 200, con configuración original de cada una
+GET {{baseUrl}}/api/v1/templates/{{textTemplateId}}/versions
+Authorization: Bearer {{token}}
+
+### Consultar el acta: 200; SUBTITULO devuelve title original y contentJson particular del acta
+# Si un registro histórico no tiene contenido, contentJson devuelve title sin actualizar la base.
+GET {{baseUrl}}/api/v1/actas/{{textActaId}}
+Authorization: Bearer {{token}}
+
+### Todas las versiones y secciones de la plantilla: 200; result es una lista ordenada
+GET {{baseUrl}}/api/v1/templates/{{templateId}}/versions
+Authorization: Bearer {{token}}
+
+### Detalle de versión: 200; result incluye plantilla, tipo, alcance, centro y secciones
+GET {{baseUrl}}/api/v1/template-versions/{{templateVersionId}}
+Authorization: Bearer {{token}}
+
+### Crear versión: 201. result.templateVersionId y result.sections
+# Requiere gestión del alcance y centro; el número es correlativo y la versión anterior es inmutable.
+POST {{baseUrl}}/api/v1/templates/{{templateId}}/versions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sections": [
+    {
+      "title": "Información general",
+      "contentType": "FORMULARIO",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": {
+        "fields": [
+          {"key":"fecha","label":"Fecha","type":"date","required":true},
+          {"key":"hora","label":"Hora","type":"time","required":true},
+          {"key":"lugar","label":"Lugar","type":"text","required":true}
+        ]
+      }
+    },
+    {
+      "title": "Temas tratados",
+      "contentType": "TEXTO",
+      "sortOrder": 2,
+      "isRequired": false,
+      "configurationJson": null
+    }
+  ]
+}
+
+### Consultar sin filtros: 200. result.items, result.page, result.pageSize, result.totalCount, result.totalPages
+GET {{baseUrl}}/api/v1/templates?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Consultar por tipo y alcance
+GET {{baseUrl}}/api/v1/templates?page=1&pageSize=20&actaTypeId={{actaTypeId}}&scope=GLOBAL
+Authorization: Bearer {{token}}
+
+### Consultar CENTRO; permiso 1 ve todos, permisos 3/4 solo centros asignados
+GET {{baseUrl}}/api/v1/templates?page=1&pageSize=20&actaTypeId={{actaTypeId}}&scope=CENTRO
+Authorization: Bearer {{token}}
+
+### Actualizar únicamente nombre: 200. Cambiar tipo/centro/alcance/secciones devuelve 400.
+PUT {{baseUrl}}/api/v1/templates/{{templateId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"name":"Acta general actualizada"}
+
+### Acta sin reunión. Requiere ACTAS_GESTION y centro asignado al actor.
+# Cambiar UUID para una NUEVA operación. Reutilizarlo al reintentar devuelve 409 sin duplicar.
+# 201: status=BORRADOR, integration=null y notifications.state=SIMULADO para los participantes invitados.
+# Crear requiere ACTAS_GESTION, plantilla visible y centro autorizado; ninguna concesión real fue cambiada por las pruebas.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 11111111-1111-4111-8111-111111111111
+
+{
+  "templateVersionId": {{templateVersionId}},
+  "title": "Seguimiento mensual",
+  "sections": [
+    {"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Bogotá"}}
+  ],
+  "participants": [
+    {"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}
+  ],
+  "meeting": null
+}
+
+### Acta presencial. Reserva simulada: integration.state=SIMULADO, ninguna reserva real confirmada.
+# Requiere ACTAS_GESTION. notifications.state=SIMULADO, smtpAccepted=false; ningún correo enviado.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 22222222-2222-4222-8222-222222222222
+
+{
+  "templateVersionId": {{templateVersionId}},
+  "title": "Seguimiento presencial",
+  "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Sala principal"}}],
+  "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
+  "meeting": {
+    "modality": "PRESENCIAL",
+    "startAt": "2026-12-01T10:00:00-05:00",
+    "endAt": "2026-12-01T11:00:00-05:00",
+    "timeZone": "America/Bogota",
+    "locationDescription": "Sala principal",
+    "externalRoomId": "ROOM-1",
+    "reserveRoom": true
+  }
+}
+
+### Acta virtual. Requiere ACTAS_GESTION. No genera calendario ni enlaces Teams.
+# Con Smtp:Enabled=false: integration=null, notifications.state=SIMULADO, smtpAccepted=false.
+# Un error SMTP posterior no revierte el acta: 201 y notifications con ERROR/INCIERTO/PARCIAL.
+# ENVIADO significa aceptación SMTP, no entrega final al destinatario.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 33333333-3333-4333-8333-333333333333
+
+{
+  "templateVersionId": {{templateVersionId}},
+  "title": "Seguimiento virtual",
+  "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Reunión virtual"}}],
+  "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
+  "meeting": {
+    "modality": "VIRTUAL",
+    "startAt": "2026-12-01T10:00:00-05:00",
+    "endAt": "2026-12-01T11:00:00-05:00",
+    "timeZone": "America/Bogota",
+    "locationDescription": null,
+    "externalRoomId": null,
+    "reserveRoom": false
+  }
+}
+
+### Acta presencial SIN reserva: no hay registro de reserva ni llamada a Reservations
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 44444444-4444-4444-8444-444444444444
+
+{
+  "templateVersionId": {{templateVersionId}},
+  "title": "Seguimiento presencial sin reserva",
+  "sections": [{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-01","hora":"10:00","lugar":"Oficina"}}],
+  "participants": [{"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null}],
+  "meeting": {
+    "modality":"PRESENCIAL",
+    "startAt":"2026-12-01T10:00:00-05:00",
+    "endAt":"2026-12-01T11:00:00-05:00",
+    "timeZone":"America/Bogota",
+    "locationDescription":"Oficina",
+    "reserveRoom":false,
+    "externalRoomId":null
+  }
+}
+
+### Mis actas: 200; únicamente propias. Sin ACTAS_GESTION: 403.
+# result: {items:[...],page:1,pageSize:20,totalCount:...,totalPages:...}
+GET {{baseUrl}}/api/v1/actas?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Detalle: 200; acta, plantilla/versión original, secciones, participantes/asistencia y reunión/reserva
+# Creador: ACTAS_GESTION. Participante INTERNO de otro creador: lectura por userLogin validado.
+# No participante/no creador o ID inexistente: 404 con result:null. Ser Administrador no evita este filtro.
+GET {{baseUrl}}/api/v1/actas/{{actaId}}
+Authorization: Bearer {{token}}
+
+### Mis compartidas: usar el JWT propio del participante; sin body ni parámetros de identidad
+# No requiere ACTAS_GESTION ni ACTAS_LECTURA. BORRADOR, PUBLICADA y ANULADA; excluye actas propias.
+# Orden createdAt DESC, actaId DESC. page >= 1, pageSize 1..100. Sin resultados: 200, items:[], totalCount:0.
+GET {{baseUrl}}/api/v1/actas/shared-with-me?page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Abrir acta compartida: mismo GET de detalle, mismo token del participante
+# Conserva la versión original. Compartir no habilita PUT/PATCH; esos endpoints siguen exigiendo creador + ACTAS_GESTION.
+GET {{baseUrl}}/api/v1/actas/{{actaId}}
+Authorization: Bearer {{token}}
+
+### Intentar suplantación por query: 400; el login solo procede del JWT contrastado con Authentication
+GET {{baseUrl}}/api/v1/actas/shared-with-me?userLogin=otro.usuario
+Authorization: Bearer {{token}}
+
+### Editar contenido: solo BORRADOR propio; PUBLICADA/ANULADA producen 409
+# PUT reemplaza título, fecha y contenido; no admite estado, centro, reunión, versión, creador ni código.
+PUT {{baseUrl}}/api/v1/actas/{{actaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title":"Seguimiento actualizado",
+  "documentDate":"2026-12-02",
+  "sections":[{"templateSectionId":{{templateSectionId}},"contentJson":{"fecha":"2026-12-02","hora":"11:00","lugar":"Oficina"}}]
+}
+
+### Reemplazar participantes: solo BORRADOR; conserva asistencia de los que permanecen
+# [] elimina solo las asociaciones de esta acta; no borra el catálogo general ni envía nuevos correos.
+PUT {{baseUrl}}/api/v1/actas/{{actaId}}/participants
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "participants":[
+    {"userName":"Persona de prueba","email":"person@example.invalid","participantType":"EXTERNO","userLogin":null},
+    {"userName":"Otra persona","email":"second@example.invalid","participantType":"EXTERNO","userLogin":null}
+  ]
+}
+
+### Asistencia: usar participantId del detalle; true asistió, false no asistió, null pendiente
+# La propiedad attended es obligatoria, pero admite null. No genera correos.
+PUT {{baseUrl}}/api/v1/actas/{{actaId}}/participants/{{participantId}}/attendance
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"attended":true}
+
+### Publicar: BORRADOR -> PUBLICADA; 200. No modifica contenido ni participantes.
+PATCH {{baseUrl}}/api/v1/actas/{{actaId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"PUBLICADA"}
+
+### Anular: BORRADOR/PUBLICADA -> ANULADA; estado terminal
+# Repetir la transición o volver a BORRADOR produce 409. No cancela automáticamente reservas.
+PATCH {{baseUrl}}/api/v1/actas/{{actaId}}/status
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"status":"ANULADA"}
+
+### Plantillas disponibles: ACTAS_GESTION más visibilidad de plantillas por permisos y centro
+# Última versión exclusivamente. Sin versiones: templateVersionId/versionNumber=null, sections:[], canCreateActa:false.
+GET {{baseUrl}}/api/v1/actas/available-templates?page=1&pageSize=20&scope=GLOBAL&actaTypeId={{actaTypeId}}
+Authorization: Bearer {{token}}
+
+### Requerimiento 6: Mis plantillas. Solo GLOBAL autorizadas y CENTRO propio; conteos ya filtrados.
+GET {{baseUrl}}/api/v1/templates?Page=1&PageSize=10&ActaTypeId={{actaTypeId}}&LatestVersionOnly=true
+Authorization: Bearer {{token}}
+
+### Requerimiento 7: disponibles. ACTAS_GESTION más permiso de plantilla. Sin excepción Administrador.
+GET {{baseUrl}}/api/v1/actas/available-templates?Page=1&PageSize=100&LatestVersionOnly=true
+Authorization: Bearer {{token}}
+
+### Acceso directo a versión CENTRO ajena: 403, aunque el usuario tenga gestión global.
+# Sustituir foreignTemplateVersionId por una versión existente de OTRO centro, no por un ID inexistente (404).
+GET {{baseUrl}}/api/v1/template-versions/{{foreignTemplateVersionId}}
+Authorization: Bearer {{token}}
+
+### Requerimientos 9/11: diseñar TABLA y LISTA. 201; reemplazar nombre si ya existe (409).
+# CENTRO requiere PLANTILLAS_CENTRO_GESTION y el código canónico del centro propio.
+# Para GLOBAL usar scope GLOBAL y solutionCenterCode null, con gestión global.
+# Copiar templateId, templateVersionId y los dos templateSectionId de result a las variables collection*.
+POST {{baseUrl}}/api/v1/templates/with-version
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "actaTypeId": {{actaTypeId}},
+  "name": "Seguimiento con tabla y lista",
+  "scope": "CENTRO",
+  "solutionCenterCode": "{{solutionCenterCode}}",
+  "sections": [
+    {
+      "title": "Compromisos",
+      "contentType": "TABLA",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": {
+        "columns": [
+          { "key": "actividad", "label": "Actividad" },
+          { "key": "responsable", "label": "Responsable" }
+        ]
+      }
+    },
+    {
+      "title": "Agenda",
+      "contentType": "LISTA",
+      "sortOrder": 2,
+      "isRequired": true,
+      "configurationJson": { "mode": "BULLET" }
+    }
+  ]
+}
+
+### Requerimiento 10: crear acta sin fecha ni centro en el body. 201.
+# Reusar este UUID devuelve 409, también al día siguiente; no modifica el acta ni repite efectos.
+# Para una operación nueva usar un UUID nuevo. Copiar result.actaId en collectionActaId.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: 6e916f47-c9a1-43db-8c19-a3768b87cab4
+
+{
+  "templateVersionId": {{collectionVersionId}},
+  "title": "Seguimiento del equipo",
+  "sections": [
+    {
+      "templateSectionId": {{tableSectionId}},
+      "contentJson": [
+        { "actividad": "Actualizar documentación", "responsable": "Tecnología" },
+        { "actividad": "Revisar pendientes", "responsable": "" }
+      ]
+    },
+    {
+      "templateSectionId": {{listSectionId}},
+      "contentJson": ["Revisión de pendientes", "Presentación de resultados", "Asignación de compromisos"]
+    }
+  ],
+  "participants": [],
+  "meeting": null
+}
+
+### Confirmar fecha colombiana, centro canónico y contenido persistido.
+GET {{baseUrl}}/api/v1/actas/{{collectionActaId}}
+Authorization: Bearer {{token}}
+
+### Editar BORRADOR: PUT conserva documentDate editable y reemplazo de contenido, sin cambiar centro/versión.
+PUT {{baseUrl}}/api/v1/actas/{{collectionActaId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Seguimiento actualizado",
+  "documentDate": "2026-12-04",
+  "sections": [
+    {
+      "templateSectionId": {{tableSectionId}},
+      "contentJson": [{ "actividad": "Documentación revisada", "responsable": "Tecnología" }]
+    },
+    {
+      "templateSectionId": {{listSectionId}},
+      "contentJson": ["Presentación de resultados", "Cierre de compromisos"]
+    }
+  ]
+}
+
+### LISTA NUMBERED: nueva versión inmutable; no cambia la versión usada por el acta anterior.
+POST {{baseUrl}}/api/v1/templates/{{collectionTemplateId}}/versions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sections": [
+    {
+      "title": "Orden del día",
+      "contentType": "LISTA",
+      "sortOrder": 1,
+      "isRequired": true,
+      "configurationJson": { "mode": "NUMBERED" }
+    }
+  ]
+}
+
+### Campos retirados del POST: 400 por documentDate/solutionCenterCode, sin crear acta.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: a3e501b9-bb8e-4bb7-864d-0c5e72b19072
+
+{
+  "templateVersionId": {{collectionVersionId}},
+  "title": "No debe guardarse",
+  "documentDate": "1999-01-01",
+  "solutionCenterCode": "OTRO_CENTRO",
+  "sections": [],
+  "participants": [],
+  "meeting": null
+}
+
+### POST con versión CENTRO ajena: 403 antes de validar contenido y sin escrituras.
+POST {{baseUrl}}/api/v1/actas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Idempotency-Key: c5d6f09c-8a15-4ef9-9d5e-a591f3e44076
+
+{
+  "templateVersionId": {{foreignTemplateVersionId}},
+  "title": "No debe guardarse",
+  "sections": [],
+  "participants": [],
+  "meeting": null
+}
