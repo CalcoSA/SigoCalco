@@ -1,0 +1,78 @@
+name: sigocalco-prod
+
+services:
+  auth:
+    build:
+      context: .
+      dockerfile: SigoCalco.Authentication/Dockerfile
+    image: sigocalco/authentication:prod
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-prod-auth-config"
+    ports:
+      - "127.0.0.1:5201:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - prod_internal
+
+  library:
+    build:
+      context: .
+      dockerfile: SigoCalco.Library/Dockerfile
+    image: sigocalco/library:prod
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-prod-library-config"
+    ports:
+      - "127.0.0.1:5202:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - prod_internal
+
+  meetings:
+    build:
+      context: .
+      dockerfile: SigoCalco.Meetings/Dockerfile
+    image: sigocalco/meetings:prod
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: "Production"
+      ASPNETCORE_HTTP_PORTS: "8080"
+      SecretManager__ProjectId: "calco-sa-508817"
+      SecretManager__SecretId: "sigocalco-prod-meetings-config"
+    ports:
+      - "127.0.0.1:5203:8080"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,size=64m,uid=1654,gid=1654
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 256
+    networks:
+      - prod_internal
+
+networks:
+  prod_internal:
+    driver: bridge

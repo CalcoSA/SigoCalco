@@ -2,12 +2,32 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Library.Infrastructure.Persistance.Storage;
 using Library.Infrastructure.Persistance.Data;
 using Microsoft.IdentityModel.Tokens;
-using Library.Application;
+using Google.Cloud.SecretManager.V1;
 using Library.Api.Workers;
+using Library.Application;
 using Microsoft.OpenApi;
 using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsEnvironment("QA") || builder.Environment.IsProduction())
+{
+    var projectId = builder.Configuration["SecretManager:ProjectId"]
+        ?? throw new InvalidOperationException("No se encontró SecretManager:ProjectId.");
+
+    var secretId = builder.Configuration["SecretManager:SecretId"]
+        ?? throw new InvalidOperationException("No se encontró SecretManager:SecretId.");
+
+    var client = await SecretManagerServiceClient.CreateAsync();
+
+    var secretVersionName = new SecretVersionName(projectId, secretId, "latest");
+
+    var response = await client.AccessSecretVersionAsync(secretVersionName);
+
+    using var stream = new MemoryStream(response.Payload.Data.ToByteArray());
+
+    builder.Configuration.AddJsonStream(stream);
+}
 
 const string CorsPolicy = "SigoCalcoCorsPolicy";
 
@@ -112,7 +132,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 
 app.UseCors(CorsPolicy);
 
