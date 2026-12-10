@@ -1,10 +1,9 @@
 using SigoCalco.Authentication.Infrastructure.Persistence.Repositories;
 using SigoCalco.Authentication.Infrastructure.Persistence.Mappings;
+using SigoCalco.Authentication.Domain.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
-using SigoCalco.Authentication.Domain.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using MySqlConnector;
 
 namespace SigoCalco.Authentication.Infrastructure.Persistence.Data
 {
@@ -16,12 +15,8 @@ namespace SigoCalco.Authentication.Infrastructure.Persistence.Data
 
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                throw new InvalidOperationException(
-                    "No se encontró la cadena de conexión 'SigoCalcoDatabase'.");
+                throw new InvalidOperationException("No se encontró la cadena de conexión 'SigoCalcoDatabase'.");
             }
-
-            if (new MySqlConnectionStringBuilder(connectionString).Database != "bdcalco_sigocalco")
-                throw new InvalidOperationException("SigoCalcoDatabase debe apuntar a bdcalco_sigocalco.");
 
             services.AddDbContext<SigoCalcoContext>(options =>
             {
