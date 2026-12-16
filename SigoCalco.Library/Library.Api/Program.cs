@@ -10,6 +10,11 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 45L * 1024 * 1024;
+});
+
 if (builder.Environment.IsEnvironment("QA") || builder.Environment.IsProduction())
 {
     var projectId = builder.Configuration["SecretManager:ProjectId"]

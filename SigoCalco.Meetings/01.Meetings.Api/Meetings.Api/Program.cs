@@ -104,6 +104,8 @@ builder.Services.AddSingleton<ISectionContentValidator, TextSectionValidator>();
 builder.Services.AddSingleton<ISectionContentValidator, SubtitleSectionValidator>();
 builder.Services.AddSingleton<ISectionContentValidator, TableSectionValidator>();
 builder.Services.AddSingleton<ISectionContentValidator, ListSectionValidator>();
+builder.Services.AddSingleton<ISectionContentValidator, HeaderSectionValidator>();
+builder.Services.AddSingleton<ISectionContentValidator, SignatureSectionValidator>();
 builder.Services.AddSingleton<SectionJsonValidator>();
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(options =>
