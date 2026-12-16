@@ -37,8 +37,8 @@ namespace Library.Domain.Validators
                 .WithMessage("El contenido del archivo no es válido.")
                 .Must(x => x.Length > 0)
                 .WithMessage("El archivo no puede estar vacío.")
-                .Must(x => x.Length <= uint.MaxValue)
-                .WithMessage("El tamaño del archivo supera el límite permitido por el almacenamiento de metadatos.");
+                .Must(x => x.Length <= 40L * 1024 * 1024)
+                .WithMessage("El tamaño del archivo no puede superar los 40 MB.");
         }
     }
 }

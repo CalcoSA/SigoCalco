@@ -19,7 +19,7 @@ public interface ISectionContentValidator
 
 public sealed class SectionJsonValidator(IEnumerable<ISectionContentValidator> validators)
 {
-    public static readonly string[] ContentTypes = ["TEXTO", "LISTA", "TABLA", "FORMULARIO", "PARTICIPANTES", "SUBTITULO"];
+    public static readonly string[] ContentTypes = ["TEXTO", "LISTA", "TABLA", "FORMULARIO", "PARTICIPANTES", "SUBTITULO", "ENCABEZADO", "FIRMA"];
     private readonly Dictionary<string, ISectionContentValidator> strategies = validators.ToDictionary(x => x.ContentType);
 
     public void ValidateConfiguration(string contentType, JsonElement? configuration)

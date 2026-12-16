@@ -15,17 +15,28 @@ public sealed class TemplateApplication(ITemplateStore store, IMeetingsIdentity 
     }
 
     public async Task<CreatedTemplateDto> CreateAsync(CreateTemplateDto request, CancellationToken ct)
-        => new(await store.CreateAsync(await BuildTemplateAsync(request, ct), ct));
+    {
+        var (template, _) = await BuildTemplateAsync(request, ct);
 
-    private async Task<Template> BuildTemplateAsync(CreateTemplateDto request, CancellationToken ct)
+        var templateId = await store.CreateAsync(template, ct);
+
+        return new CreatedTemplateDto(templateId);
+    }
+
+    private async Task<(Template Template, string ActaTypeCode)> BuildTemplateAsync(CreateTemplateDto request, CancellationToken ct)
     {
         var actor = await identity.GetAsync(ct);
-        var type = (await store.GetTypesAsync(ct)).SingleOrDefault(t => t.ActaTypeId == request.ActaTypeId)
-            ?? throw MeetingsRequestException.Invalid("El tipo de acta no existe.");
+
+        var type = (await store.GetTypesAsync(ct)).SingleOrDefault(t => t.ActaTypeId == request.ActaTypeId) ?? throw MeetingsRequestException.Invalid("El tipo de acta no existe.");
+
         var name = RequiredText(request.Name, 200, "name");
+
         var scope = NormalizeScope(request.Scope);
+
         var permissions = await store.GetPermissionsAsync(ct);
+
         string? center = null;
+
         if (scope == "GLOBAL")
         {
             if (request.SolutionCenterCode is not null) throw MeetingsRequestException.Invalid("GLOBAL requiere solutionCenterCode nulo.");
@@ -34,63 +45,179 @@ public sealed class TemplateApplication(ITemplateStore store, IMeetingsIdentity 
         {
             center = RequiredText(request.SolutionCenterCode, 64, "solutionCenterCode").ToUpperInvariant();
         }
+
         var template = new Template
         {
-            ActaTypeId = type.ActaTypeId, Name = name, Scope = scope, SolutionCenterCode = center,
-            CreatedByUser = actor.UserId, CreatedAt = DateTime.UtcNow
+            ActaTypeId = type.ActaTypeId,
+            Name = name,
+            Scope = scope,
+            SolutionCenterCode = center,
+            CreatedByUser = actor.UserId,
+            CreatedAt = DateTime.UtcNow
         };
+
         MeetingsPermissions.RequireManage(template, permissions, actor);
-        return template;
+
+        return (template, type.Code);
     }
 
     public async Task<CreatedTemplateWithVersionDto> CreateWithVersionAsync(CreateTemplateWithVersionDto request, CancellationToken ct)
     {
-        var template = await BuildTemplateAsync(new(request.ActaTypeId, request.Name, request.Scope, request.SolutionCenterCode), ct);
-        template.Versions.Add(new TemplateVersion { ActaTypeId = template.ActaTypeId, VersionNumber = 1,
-            CreatedByUser = template.CreatedByUser, CreatedAt = template.CreatedAt, Sections = BuildSections(request.Sections) });
+        var (template, actaTypeCode) = await BuildTemplateAsync(
+            new CreateTemplateDto(
+                request.ActaTypeId,
+                request.Name,
+                request.Scope,
+                request.SolutionCenterCode
+            ),
+            ct
+        );
+
+        var version = new TemplateVersion
+        {
+            ActaTypeId = template.ActaTypeId,
+            VersionNumber = 1,
+            CreatedByUser = template.CreatedByUser,
+            CreatedAt = template.CreatedAt,
+            Sections = BuildSections(request.Sections, actaTypeCode)
+        };
+
+        template.Versions.Add(version);
+
         await store.CreateWithVersionAsync(template, ct);
-        var version = MapVersion(template.Versions.Single());
-        return new(template.TemplateId, version.TemplateVersionId, version.VersionNumber, version.Sections);
+
+        var result = MapVersion(template.Versions.Single());
+
+        return new CreatedTemplateWithVersionDto(
+            template.TemplateId,
+            result.TemplateVersionId,
+            result.VersionNumber,
+            result.Sections
+        );
     }
 
     public async Task<TemplateVersionDto> CreateVersionAsync(int templateId, CreateTemplateVersionDto request, CancellationToken ct)
     {
-        if (templateId <= 0) throw MeetingsRequestException.Invalid("templateId debe ser positivo.");
+        if (templateId <= 0)
+            throw MeetingsRequestException.Invalid("templateId debe ser positivo.");
+
         var actor = await identity.GetAsync(ct);
+
         var template = await FindActiveTemplateAsync(templateId, ct);
+
         MeetingsPermissions.RequireManage(template, await store.GetPermissionsAsync(ct), actor);
-        var version = await store.CreateVersionAsync(new TemplateVersion
-        {
-            TemplateId = templateId, ActaTypeId = template.ActaTypeId, CreatedByUser = actor.UserId,
-            CreatedAt = DateTime.UtcNow, Sections = BuildSections(request.Sections)
-        }, ct);
+
+        var version = await store.CreateVersionAsync(
+            new TemplateVersion
+            {
+                TemplateId = templateId,
+                ActaTypeId = template.ActaTypeId,
+                CreatedByUser = actor.UserId,
+                CreatedAt = DateTime.UtcNow,
+                Sections = BuildSections(request.Sections, template.ActaType.Code)
+            },
+            ct
+        );
+
         return MapVersion(version);
     }
 
-    private List<TemplateSection> BuildSections(IReadOnlyList<CreateTemplateSectionDto>? requested)
+    private List<TemplateSection> BuildSections(IReadOnlyList<CreateTemplateSectionDto>? requested, string actaTypeCode)
     {
         if (requested is null || requested.Count is < 1 or > 100)
             throw MeetingsRequestException.Invalid("Se requieren entre 1 y 100 secciones.");
+
         var orders = new HashSet<int>();
+
         var sections = new List<TemplateSection>();
+
+        var headerCount = 0;
+
         foreach (var section in requested)
         {
             if (section is null) throw MeetingsRequestException.Invalid("Una sección no puede ser nula.");
+
             if (section.SortOrder < 1 || !orders.Add(section.SortOrder))
                 throw MeetingsRequestException.Invalid("sortOrder debe ser positivo y único.");
+
             var contentType = RequiredText(section.ContentType, 20, "contentType").ToUpperInvariant();
+
             json.ValidateConfiguration(contentType, section.ConfigurationJson);
+
+            if (contentType == "FIRMA")
+            {
+                var signers = section.ConfigurationJson!
+                    .Value
+                    .GetProperty("signers");
+
+                var hasRequiredSigners = signers
+                    .EnumerateArray()
+                    .Any(s => s.GetProperty("required").GetBoolean());
+
+                if (section.IsRequired != hasRequiredSigners)
+                {
+                    throw MeetingsRequestException.Invalid("isRequired debe coincidir con la existencia de firmantes obligatorios.");
+                }
+            }
+
             if (contentType == "SUBTITULO" && section.IsRequired)
                 throw MeetingsRequestException.Invalid("SUBTITULO no admite isRequired=true.");
+
+            if (contentType == "ENCABEZADO")
+            {
+                headerCount++;
+
+                if (actaTypeCode != "ADMINISTRATIVA")
+                {
+                    throw MeetingsRequestException.Invalid("ENCABEZADO solo está disponible para plantillas de actas administrativas.");
+                }
+
+                if (headerCount > 1)
+                {
+                    throw MeetingsRequestException.Invalid("La plantilla solo puede tener un encabezado.");
+                }
+
+                if (section.SortOrder != 1)
+                {
+                    throw MeetingsRequestException.Invalid("ENCABEZADO debe ser la primera sección.");
+                }
+
+                if (section.IsRequired)
+                {
+                    throw MeetingsRequestException.Invalid("ENCABEZADO no admite isRequired=true.");
+                }
+            }
+
+            var title = section.Title?.Trim() ?? "";
+
+            if (title.Length > 200)
+            {
+                throw MeetingsRequestException.Invalid("title no puede superar los 200 caracteres.");
+            }
+
+            if (contentType == "SUBTITULO" && string.IsNullOrWhiteSpace(title))
+            {
+                throw MeetingsRequestException.Invalid("SUBTITULO requiere un título.");
+            }
+
+            if (contentType == "ENCABEZADO")
+            {
+                title = "Encabezado";
+            }
+
             sections.Add(new TemplateSection
             {
-                Title = RequiredText(section.Title, 200, "title"), ContentType = contentType,
-                SortOrder = section.SortOrder, IsRequired = section.IsRequired,
+                Title = title,
+                ContentType = contentType,
+                SortOrder = section.SortOrder,
+                IsRequired = section.IsRequired,
                 ConfigurationJson = SectionJsonValidator.HasValue(section.ConfigurationJson) ? section.ConfigurationJson!.Value.GetRawText() : null
             });
         }
+
         if (!orders.SetEquals(Enumerable.Range(1, sections.Count)))
             throw MeetingsRequestException.Invalid("sortOrder debe ser consecutivo desde 1.");
+
         return sections.OrderBy(s => s.SortOrder).ToList();
     }
 
