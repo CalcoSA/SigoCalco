@@ -39,7 +39,8 @@ public static class ActasModel
 
         var section = Table<TemplateSection>(model, "template_section", nameof(TemplateSection.TemplateSectionId));
         Text(section, nameof(TemplateSection.Title), 200);
-        section.Property(x => x.ContentType).HasColumnType("enum('TEXTO','LISTA','TABLA','FORMULARIO','PARTICIPANTES','SUBTITULO')");
+        section.Property(x => x.ContentType)
+            .HasColumnType("enum('TEXTO','LISTA','TABLA','FORMULARIO','PARTICIPANTES','SUBTITULO','ENCABEZADO','FIRMA')");
         section.Property(x => x.ConfigurationJson).HasColumnType("json");
         section.HasIndex(x => new { x.TemplateVersionId, x.SortOrder }).IsUnique();
         section.HasAlternateKey(x => new { x.TemplateSectionId, x.TemplateVersionId });
